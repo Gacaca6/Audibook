@@ -1,11 +1,16 @@
 import { useState, useEffect } from "react";
 import { Book, UserProfile } from "../types";
-import { BookOpen, Trophy, Flame, Sparkles, CheckCircle, Wifi, WifiOff, Trash2, Headphones, Compass, Mic, HardDrive } from "lucide-react";
+import { BookOpen, Trophy, CheckCircle, Trash2, Compass, Mic, HardDrive, Library } from "lucide-react";
 import { motion } from "motion/react";
 import BookUploader from "./BookUploader";
-import AudiMascot from "./AudiMascot";
 import BookCover from "./BookCover";
-import Discover from "./Discover";
+import Home from "./habit/Home";
+import Journey, { HabitScreen } from "./habit/Journey";
+import ReadingPromise from "./habit/ReadingPromise";
+import Routines from "./habit/Routines";
+import SwapScroll from "./habit/SwapScroll";
+import Quotes from "./habit/Quotes";
+import { RoutineId, getHabit } from "../lib/habit";
 import { getStorageInfo, StorageInfo } from "../lib/storage";
 
 interface DashboardProps {
@@ -21,14 +26,18 @@ interface DashboardProps {
   onBookFetched: (book: Book) => void;
   onDeleteBook: (id: string) => void;
   onUpdateXP: (xpGained: number) => void;
+  habitScreen: HabitScreen | null;
+  onHabitScreen: (s: HabitScreen | null) => void;
+  onListen: (book: Book, chapterIndex: number) => void;
+  onStartRoutine: (id: RoutineId) => void;
 }
 
-type Tab = "discover" | "books" | "achievements";
+type Tab = "discover" | "books" | "journey";
 
 const TABS: Array<{ id: Tab; label: string; icon: typeof Compass }> = [
   { id: "discover", label: "Discover", icon: Compass },
-  { id: "books", label: "My Books", icon: BookOpen },
-  { id: "achievements", label: "Trophies", icon: Trophy },
+  { id: "books", label: "Shelf", icon: Library },
+  { id: "journey", label: "Journey", icon: Trophy },
 ];
 
 export default function Dashboard({
@@ -40,13 +49,18 @@ export default function Dashboard({
   onRefreshBooks,
   onBookFetched,
   onDeleteBook,
+  onUpdateXP,
+  habitScreen,
+  onHabitScreen,
+  onListen,
+  onStartRoutine,
 }: DashboardProps) {
   // Discovery is the front door; the shelf is one tap away. A launcher
   // shortcut can open straight to a specific tab ("continue" resumes
   // listening, which lives on the shelf).
   const [activeTab, setActiveTab] = useState<Tab>(
     // A web+audibook: link always lands on Discover so the search is visible
-    !initialSearch && (initialTab === "books" || initialTab === "continue") ? "books" : "discover"
+    !initialSearch && initialTab === "books" ? "books" : "discover"
   );
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [storage, setStorage] = useState<StorageInfo | null>(null);
@@ -78,70 +92,25 @@ export default function Dashboard({
 
   return (
     <div className="flex flex-col gap-5 px-4 pb-32" id="dashboard-container">
-      {/* Gamified header stats */}
-      <div className="bg-white border border-gray-200 rounded-[2rem] p-4 flex justify-between items-center shadow-sm relative">
-        <div className="flex items-center gap-2">
-          <AudiMascot mood="happy" className="w-12 h-12" />
-          <div>
-            <h4 className="font-display font-black text-slate-800 text-sm leading-none">Audibook</h4>
-            <p className="font-sans text-[10px] text-slate-400 mt-0.5 font-bold">Your Speech Companion</p>
-          </div>
-        </div>
-
-        {/* Status Pills */}
-        <div className="flex items-center gap-2">
-          {/* Flame Streak */}
-          <div className="flex items-center gap-1 bg-[#FF7A45] border-b-4 border-black/10 px-2.5 py-1.5 rounded-2xl text-white">
-            <Flame className="w-4 h-4 text-white fill-white animate-pulse" />
-            <span className="font-sans font-black text-xs">{userProfile.streak}d</span>
-          </div>
-
-          {/* XP Crown */}
-          <div className="flex items-center gap-1 bg-[#E0F7F4] border-b-4 border-[#00B3A4]/20 px-2.5 py-1.5 rounded-2xl text-[#00B3A4]">
-            <Sparkles className="w-4 h-4 text-[#00B3A4] fill-[#00B3A4]" />
-            <span className="font-sans font-black text-xs">{userProfile.xp}</span>
-          </div>
-
-          {/* Online/Offline Badge */}
-          <div
-            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-2xl text-[10px] font-black border-b-4 transition-colors ${
-              isOnline
-                ? "bg-[#6D4AFF] border-[#5433E0] text-white"
-                : "bg-amber-400 border-amber-600 text-white animate-pulse"
-            }`}
-          >
-            {isOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{isOnline ? "Live" : "Offline"}</span>
-          </div>
-        </div>
-      </div>
-
       {/* Main Content Area */}
       <div className="min-h-[300px]">
         {activeTab === "discover" ? (
-          isOnline ? (
-            <Discover
-              shelfBookIds={books.map((b) => b.id)}
-              initialQuery={initialSearch}
-              onBookAdded={handleBookFetched}
-            />
-          ) : (
-            <div className="bg-amber-50 border-2 border-amber-200 border-dashed rounded-[2rem] p-6 text-center">
-              <WifiOff className="w-8 h-8 mx-auto text-amber-500 mb-2" />
-              <h4 className="font-display font-black text-sm text-amber-800">You're Offline</h4>
-              <p className="font-sans text-xs text-amber-600 max-w-xs mx-auto mt-1 leading-relaxed font-bold">
-                Searching the free library needs internet. Your saved books still work — check My Books!
-              </p>
-              <button
-                onClick={() => setActiveTab("books")}
-                className="mt-4 px-4 py-2.5 bg-[#6D4AFF] border-b-4 border-[#5433E0] active:border-b-0 active:translate-y-[4px] text-white rounded-xl font-sans font-black text-xs transition-all"
-              >
-                Go to My Books
-              </button>
-            </div>
-          )
+          <Home
+            books={books}
+            profile={userProfile}
+            online={isOnline}
+            initialSearch={initialSearch}
+            swapPrompt={initialTab === "continue"}
+            onListen={onListen}
+            onBookFetched={handleBookFetched}
+            onOpen={onHabitScreen}
+            onStartRoutine={onStartRoutine}
+            onXP={onUpdateXP}
+            onOwnCopy={() => setActiveTab("books")}
+          />
         ) : activeTab === "books" ? (
           <div className="flex flex-col gap-4">
+            <h1 className="serif text-[30px] font-bold tracking-tight px-0.5 text-[var(--ink)]">Your shelf</h1>
             {/* Drag & Drop uploader — works fully offline, books never leave the device */}
             <BookUploader onUploadSuccess={onRefreshBooks} />
 
@@ -192,7 +161,7 @@ export default function Dashboard({
             {/* Books Shelf List */}
             <div className="flex flex-col gap-3 mt-1">
               <h3 className="font-display font-black text-slate-800 text-sm tracking-wide uppercase px-1">
-                Your Audiobooks Shelf ({books.length})
+                {books.length} {books.length === 1 ? "book" : "books"}
               </h3>
 
               {books.length === 0 ? (
@@ -299,60 +268,7 @@ export default function Dashboard({
             </div>
           </div>
         ) : (
-          /* Achievements Board Tab */
-          <div className="bg-white border border-gray-200 rounded-[2.5rem] p-5 shadow-sm flex flex-col gap-4">
-            <div className="text-center pb-2 border-b border-gray-100">
-              <h3 className="font-display font-black text-slate-800 text-base">Audi's Golden Trophies</h3>
-              <p className="font-sans text-xs text-gray-400 mt-1 font-bold">Unlock badges by listening offline and answering quizzes!</p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3.5">
-              {userProfile.achievements.map((ach) => (
-                <div
-                  key={ach.id}
-                  className={`border-2 rounded-3xl p-4 flex gap-3 items-center transition-all ${
-                    ach.unlocked ? "border-yellow-300 bg-yellow-50/10" : "border-gray-100 bg-gray-50/50 opacity-70"
-                  }`}
-                >
-                  {/* Badge Icon Shield */}
-                  <div
-                    className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl shrink-0 ${
-                      ach.unlocked ? "bg-gradient-to-br from-yellow-300 to-yellow-500 text-white shadow-md animate-bounce" : "bg-gray-100 text-gray-400"
-                    }`}
-                  >
-                    {ach.icon}
-                  </div>
-
-                  <div className="flex-1">
-                    <div className="flex justify-between items-center">
-                      <h4 className={`font-sans font-black text-xs tracking-tight ${ach.unlocked ? "text-slate-800" : "text-gray-400"}`}>
-                        {ach.title}
-                      </h4>
-                      {ach.unlocked && (
-                        <span className="text-[9px] font-black text-yellow-600 bg-yellow-100 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                          Unlocked
-                        </span>
-                      )}
-                    </div>
-                    <p className="font-sans text-[10.5px] text-gray-400 mt-0.5 leading-tight font-bold">{ach.description}</p>
-
-                    {/* Progress Bar for Achievement */}
-                    <div className="flex items-center gap-2 mt-2.5">
-                      <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${ach.unlocked ? "bg-yellow-400" : "bg-gray-300"}`}
-                          style={{ width: `${Math.min(100, (ach.currentValue / ach.targetValue) * 100)}%` }}
-                        />
-                      </div>
-                      <span className="font-mono text-[9px] text-gray-400 font-bold">
-                        {ach.currentValue}/{ach.targetValue}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <Journey profile={userProfile} books={books} onOpen={onHabitScreen} />
         )}
       </div>
 
@@ -377,6 +293,20 @@ export default function Dashboard({
           <span>No accounts, no ads, no tracking</span>
         </p>
       </div>
+
+      {habitScreen === "promise" && <ReadingPromise onBack={() => onHabitScreen(null)} />}
+      {habitScreen === "routines" && <Routines onBack={() => onHabitScreen(null)} />}
+      {habitScreen === "swap" && <SwapScroll onBack={() => onHabitScreen(null)} bookTitle={books.find((b) => b.id === getHabit().lastListen?.bookId)?.title} />}
+      {habitScreen === "quotes" && (
+        <Quotes
+          onBack={() => onHabitScreen(null)}
+          onListen={(id, ch) => {
+            const book = books.find((b) => b.id === id);
+            onHabitScreen(null);
+            if (book) onListen(book, ch);
+          }}
+        />
+      )}
 
       {/* Fixed bottom tab bar */}
       <nav className="fixed bottom-0 inset-x-0 mx-auto max-w-[412px] bg-white/95 backdrop-blur-md border-t border-gray-100 z-30 pb-safe-nav">

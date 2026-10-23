@@ -6,12 +6,15 @@ import { searchAudiobooks, getAudiobook, AudiobookSearchResult } from "../lib/li
 import { fetchBookText, attachQuizzes } from "../lib/bookText";
 import { saveBook, saveCover } from "../lib/db";
 import { Book } from "../types";
+import BookElsewhere from "./habit/BookElsewhere";
 
 interface DiscoverProps {
   shelfBookIds: string[];
   /** Terms from a web+audibook: link — searched automatically on mount. */
   initialQuery?: string | null;
   onBookAdded: (book: Book) => void;
+  /** Jump to the shelf's uploader ("Own a copy? Add it"). */
+  onOwnCopy?: () => void;
 }
 
 const SUGGESTIONS = ["Pride and Prejudice", "Sherlock Holmes", "Dracula", "The Art of War", "Treasure Island", "Aesop's Fables"];
@@ -29,12 +32,13 @@ function formatListens(count: number): string {
   return String(count);
 }
 
-export default function Discover({ shelfBookIds, initialQuery, onBookAdded }: DiscoverProps) {
+export default function Discover({ shelfBookIds, initialQuery, onBookAdded, onOwnCopy }: DiscoverProps) {
   const [query, setQuery] = useState(initialQuery || "");
   const [results, setResults] = useState<AudiobookSearchResult[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
+  const [searched, setSearched] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   const runSearch = async (term: string) => {
@@ -46,6 +50,7 @@ export default function Discover({ shelfBookIds, initialQuery, onBookAdded }: Di
     try {
       const found = await searchAudiobooks(q);
       setResults(found);
+      setSearched(q);
     } catch (err: any) {
       setError(err.message || "Search failed. Check your connection.");
       setResults(null);
@@ -181,10 +186,13 @@ export default function Discover({ shelfBookIds, initialQuery, onBookAdded }: Di
           {results.length === 0 && (
             <div className="bg-white border border-gray-200 rounded-[2rem] p-6 text-center shadow-sm">
               <p className="font-sans text-xs text-slate-500 font-bold leading-relaxed max-w-xs mx-auto">
-                Nothing matched "{query}". LibriVox covers classics and public-domain titles — try an author like
-                "Jane Austen" or "Mark Twain". Got your own copy? Add it from My Books and Audi will narrate it!
+                No free human recording of "{searched}" yet. Here's what you can do instead:
               </p>
             </div>
+          )}
+
+          {results.length < 3 && searched && (
+            <BookElsewhere query={searched} shelfBookIds={shelfBookIds} addingId={addingId} onGet={handleGet} onBookAdded={onBookAdded} onOwnCopy={onOwnCopy} />
           )}
 
           <AnimatePresence>

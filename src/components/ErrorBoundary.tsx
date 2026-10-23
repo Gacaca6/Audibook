@@ -39,7 +39,7 @@ export default class ErrorBoundary extends React.Component<Props, State> {
           gap: 14,
           padding: 24,
           textAlign: "center",
-          background: "#F0F2F5",
+          background: "var(--ground)",
           fontFamily: "ui-rounded, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
         }}
       >

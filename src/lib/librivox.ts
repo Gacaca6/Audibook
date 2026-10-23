@@ -23,12 +23,25 @@ export function coverUrl(identifier: string): string {
 export async function searchAudiobooks(query: string): Promise<AudiobookSearchResult[]> {
   const cleaned = query.trim().replace(/[()"\\]/g, " ");
   if (!cleaned) return [];
-  const q = encodeURIComponent(`collection:librivoxaudio AND (title:(${cleaned}) OR creator:(${cleaned}))`);
+  const q = encodeURIComponent(`collection:librivoxaudio AND (title:(${cleaned}) OR creator:(${cleaned}) OR subject:(${cleaned}))`);
   const url =
     `https://archive.org/advancedsearch.php?q=${q}` +
     `&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=downloads` +
     `&sort[]=downloads+desc&rows=20&page=1&output=json`;
 
+  return runSearch(url);
+}
+
+/** Free recordings sharing any of these subjects ("Habit", "Self-help"…). */
+export async function searchBySubject(subjects: string[]): Promise<AudiobookSearchResult[]> {
+  const terms = subjects.map((s) => `"${s.replace(/["\()]/g, " ").trim()}"`).join(" OR ");
+  const q = encodeURIComponent(`collection:librivoxaudio AND subject:(${terms})`);
+  return runSearch(
+    `https://archive.org/advancedsearch.php?q=${q}&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=downloads&sort[]=downloads+desc&rows=8&page=1&output=json`
+  );
+}
+
+async function runSearch(url: string): Promise<AudiobookSearchResult[]> {
   const res = await fetch(url);
   if (!res.ok) throw new Error("Search is unavailable right now. Please try again.");
   const json = await res.json();

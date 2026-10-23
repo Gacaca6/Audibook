@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { Book } from "../types";
 import * as db from "./db";
+import { listeningStarted, listeningStopped, noteListen, getHabit } from "./habit";
+import { registerEngine, consumeChapterStop } from "./sleepTimer";
 
 // Global audio engine for real (LibriVox) audiobooks. The <audio> element
 // lives OUTSIDE the React tree, so playback survives every navigation —
@@ -35,6 +37,7 @@ class GlobalAudioPlayer {
     error: null,
   };
   private loadToken = 0; // invalidates stale async loads
+  private pausedAt = 0; // for "rewind 10 s when I come back"
 
   /** Called when a chapter finishes (for XP). Set once by the app shell. */
   onChapterEnd?: (bookId: string, chapterId: number) => void;
@@ -59,12 +62,19 @@ class GlobalAudioPlayer {
     el.addEventListener("loadedmetadata", () => {
       if (isFinite(el.duration)) this.update({ duration: el.duration });
     });
+    registerEngine({ pause: () => el.pause(), setVolume: (v) => (el.volume = v) });
+
     el.addEventListener("play", () => {
       this.update({ isPlaying: true });
+      listeningStarted();
+      const np = this.snapshot.nowPlaying;
+      if (np) noteListen(np.book.id, np.chapterIndex);
       this.setPlaybackState("playing");
     });
     el.addEventListener("pause", () => {
       this.update({ isPlaying: false });
+      listeningStopped();
+      this.pausedAt = Date.now();
       this.setPlaybackState("paused");
     });
     el.addEventListener("ended", () => {
@@ -72,8 +82,13 @@ class GlobalAudioPlayer {
       if (!np) return;
       const chapter = np.book.chapters[np.chapterIndex];
       if (chapter) this.onChapterEnd?.(np.book.id, chapter.id);
-      // Continuous playback: roll into the next chapter, screen on or off
-      if (np.chapterIndex < np.book.chapters.length - 1) {
+      listeningStopped();
+      // Continuous playback: roll into the next chapter, screen on or off —
+      // unless the sleep timer is set to stop at the end of this chapter
+      if (consumeChapterStop()) {
+        el.volume = 1;
+        this.update({ isPlaying: false });
+      } else if (np.chapterIndex < np.book.chapters.length - 1) {
         void this.playChapter(np.book, np.chapterIndex + 1, true);
       } else {
         this.update({ isPlaying: false, currentTime: 0 });
@@ -179,6 +194,10 @@ class GlobalAudioPlayer {
     if (!el || !this.snapshot.nowPlaying) return;
     if (el.paused) {
       el.playbackRate = this.snapshot.rate;
+      // Back after a long break? Step back 10 s so the thread isn't lost
+      if (getHabit().sleep.rewind && this.pausedAt && Date.now() - this.pausedAt > 5 * 60 * 1000) {
+        el.currentTime = Math.max(0, el.currentTime - 10);
+      }
       this.update({ error: null });
       void el.play().catch(() => {
         this.update({

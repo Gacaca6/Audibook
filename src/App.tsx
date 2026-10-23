@@ -12,6 +12,11 @@ import { parseBookFile } from "./lib/parseBook";
 import { listenForIncomingFiles, readShortcutTab, readProtocolQuery } from "./lib/fileIntake";
 import { registerPeriodicRefresh, onQueuedDownloadFinished } from "./lib/backgroundSync";
 import { sampleBook } from "./data/sampleBook";
+import SessionDone from "./components/habit/SessionDone";
+import type { HabitScreen } from "./components/habit/Journey";
+import { useHabit, setHabit, getHabit, shouldCelebrate, dayKey, saveQuote, RoutineId } from "./lib/habit";
+import { setSleep } from "./lib/sleepTimer";
+import { downloadChapterAudio } from "./lib/librivox";
 
 // Default initial achievements
 const initialAchievements: Achievement[] = [
@@ -82,6 +87,18 @@ export default function App() {
   const [initialTab] = useState(() => readShortcutTab());
   // Search terms from a web+audibook: link opened elsewhere on the system
   const [initialSearch] = useState(() => readProtocolQuery());
+
+  const habit = useHabit();
+  const [habitScreen, setHabitScreen] = useState<HabitScreen | null>(null);
+  const [celebrating, setCelebrating] = useState(false);
+
+  // Cream or Black paper, and the reader's lamp colour
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = habit.theme;
+    root.style.setProperty("--lamp", habit.lamp);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", habit.theme === "black" ? "#0B0B0C" : "#FBF7EF");
+  }, [habit.theme, habit.lamp]);
 
   // Initialize and persist user profile in localStorage
   const [userProfile, setUserProfile] = useState<UserProfile>(() => {
@@ -273,6 +290,51 @@ export default function App() {
     handleUpdateXP(5); // listening enter reward
   };
 
+  // Open a book at a chapter (tonight's sitting, a saved line, a routine)
+  const handleListen = (book: Book, chapterIndex: number) => {
+    setPlayerStartChapter(chapterIndex);
+    setSelectedBook(book);
+  };
+
+  // "Listen while…" presets, applied before the player opens
+  const handleStartRoutine = (id: RoutineId) => {
+    const last = getHabit().lastListen;
+    const book = books.find((b) => b.id === last?.bookId) || books.find((b) => b.status === "ready");
+    if (!book) return;
+    const chapterIndex = book.id === last?.bookId ? last.chapterIndex : 0;
+    if (id === "walk") audioPlayer.setRate(1.1);
+    if (id === "chores") setSleep("30");
+    if (id === "bed") setSleep("chapter");
+    if (id === "commute" && navigator.onLine) {
+      // Save the next two chapters so the ride works without signal
+      void (async () => {
+        let updated = book;
+        for (const ch of book.chapters.slice(chapterIndex, chapterIndex + 2)) {
+          if (!ch.audioUrl || ch.downloaded) continue;
+          try {
+            await db.saveAudio(book.id, ch.id, await downloadChapterAudio(ch, () => {}));
+            updated = { ...updated, chapters: updated.chapters.map((c) => (c.id === ch.id ? { ...c, downloaded: true } : c)) };
+            await handleUpdateBook(updated);
+          } catch {
+            break;
+          }
+        }
+      })();
+    }
+    handleListen(book, chapterIndex);
+  };
+
+  // Tonight's promised minutes reached: celebrate once
+  useEffect(() => {
+    if (!shouldCelebrate(habit)) return;
+    setHabit({ celebratedDay: dayKey() });
+    handleUpdateXP(25);
+    setCelebrating(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [habit]);
+  const lastBook = books.find((b) => b.id === habit.lastListen?.bookId);
+  const lastChapter = lastBook?.chapters[habit.lastListen?.chapterIndex ?? 0];
+
   // Jump back into whatever's playing (from the mini player)
   const handleOpenNowPlaying = (bookId: string, chapterIndex: number) => {
     const book = books.find((b) => b.id === bookId);
@@ -402,10 +464,10 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F0F2F5] md:py-8 flex items-center justify-center font-sans overflow-x-hidden select-none">
+    <div className="min-h-screen bg-[var(--ground)] md:py-8 flex items-center justify-center font-sans overflow-x-hidden select-none">
       {/* 📱 Real iPhone 15 Pro simulated device wrapper for desktops, collapses on mobile */}
       <div
-        className="w-full md:max-w-[412px] md:h-[840px] md:rounded-[50px] bg-[#F0F2F5] md:shadow-2xl md:border-[12px] md:border-slate-800 md:relative md:overflow-hidden flex flex-col justify-between"
+        className="w-full md:max-w-[412px] md:h-[840px] md:rounded-[50px] bg-[var(--ground)] md:shadow-2xl md:border-[12px] md:border-slate-800 md:relative md:overflow-hidden flex flex-col justify-between"
         id="iphone-wrapper"
       >
         {/* iOS Native Status Bar (Mocked inside container for immersive look) */}
@@ -462,7 +524,7 @@ export default function App() {
         </AnimatePresence>
 
         {/* Dynamic Screen View Changer */}
-        <div className="flex-1 flex flex-col h-full bg-[#F0F2F5] md:pt-10 overflow-y-auto">
+        <div className="flex-1 flex flex-col h-full bg-[var(--ground)] md:pt-10 overflow-y-auto">
           {isLoading ? (
             <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
               <div className="w-12 h-12 border-4 border-[#6D4AFF] border-t-transparent rounded-full animate-spin mb-4" />
@@ -478,7 +540,7 @@ export default function App() {
                   key="player"
                   initial={{ opacity: 0, x: 50 }}
                   animate={{ opacity: 1, x: 0 }}
-                  className="flex-1 flex flex-col h-full bg-[#F0F2F5]"
+                  className="flex-1 flex flex-col h-full bg-[var(--ground)]"
                 >
                   <AudiobookPlayer
                     key={selectedBook.id}
@@ -497,7 +559,7 @@ export default function App() {
                   key="dashboard"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
-                  className="flex-1 pt-4 bg-[#F0F2F5]"
+                  className="flex-1 pt-4 bg-[var(--ground)]"
                 >
                   <Dashboard
                     books={books}
@@ -510,6 +572,10 @@ export default function App() {
                     onBookFetched={handleBookFetched}
                     onDeleteBook={handleDeleteBook}
                     onUpdateXP={handleUpdateXP}
+                    habitScreen={habitScreen}
+                    onHabitScreen={setHabitScreen}
+                    onListen={handleListen}
+                    onStartRoutine={handleStartRoutine}
                   />
                 </motion.div>
               )}
@@ -519,6 +585,29 @@ export default function App() {
 
         {/* Persistent mini player: pause/resume from anywhere while browsing */}
         {!selectedBook && !isLoading && <MiniPlayer onOpen={handleOpenNowPlaying} />}
+
+        {celebrating && !activeQuizChapter && (
+          <SessionDone
+            bookTitle={lastBook?.title}
+            chapterTitle={lastChapter?.title}
+            hasQuiz={!!lastChapter?.quiz.length}
+            onQuiz={() => {
+              setCelebrating(false);
+              if (lastBook && lastChapter) {
+                setSelectedBook(lastBook);
+                setActiveQuizChapter(lastChapter);
+              }
+            }}
+            onSaveLine={() => {
+              setCelebrating(false);
+              const np = audioPlayer.getSnapshot();
+              if (lastBook) saveQuote(lastBook, habit.lastListen?.chapterIndex ?? 0, np.nowPlaying?.book.id === lastBook.id ? np.currentTime : 0);
+              setSelectedBook(null);
+              setHabitScreen("quotes");
+            }}
+            onClose={() => setCelebrating(false)}
+          />
+        )}
 
         {/* 3. GAMIFIED COMPREHENSION QUIZ MODAL */}
         <AnimatePresence>

@@ -13,7 +13,12 @@ import {
   AlertTriangle,
   Download,
   CloudOff,
+  Moon,
+  Bookmark,
 } from "lucide-react";
+import SleepSheet from "./habit/SleepSheet";
+import { useHabit, listeningStarted, listeningStopped, noteListen, saveQuote, todaySeconds } from "../lib/habit";
+import { useSleep, registerEngine, consumeChapterStop } from "../lib/sleepTimer";
 import { motion, AnimatePresence } from "motion/react";
 import AudiMascot from "./AudiMascot";
 import BookCover from "./BookCover";
@@ -53,7 +58,11 @@ export default function AudiobookPlayer({
   const [activeChapterIndex, setActiveChapterIndex] = useState(
     Math.min(Math.max(0, initialChapterIndex), book.chapters.length - 1)
   );
-  const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const [playbackSpeed, setPlaybackSpeed] = useState(() => audioPlayer.getSnapshot().rate);
+  const [showSleep, setShowSleep] = useState(false);
+  const [savedNote, setSavedNote] = useState(false);
+  const habit = useHabit();
+  const sleep = useSleep();
   const [error, setError] = useState<string | null>(null);
   const [downloadPercent, setDownloadPercent] = useState<Record<number, number>>({});
 
@@ -175,6 +184,7 @@ export default function AudiobookPlayer({
     };
     reader.onChunkChange = (idx) => setActiveChunk(idx);
     reader.onEnd = () => {
+      consumeChapterStop(); // the device voice never rolls on, so a chapter stop is simply done
       setTtsPlaying(false);
       setTtsTime(0);
       setActiveChunk(0);
@@ -193,6 +203,35 @@ export default function AudiobookPlayer({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeChapterIndex, book.id, voices, voiceId, isAudioChapter]);
+
+  // Device-voice listening counts toward tonight's sitting, and the sleep
+  // timer can pause it like the narrated engine
+  useEffect(() => {
+    if (isAudioChapter) return;
+    if (ttsPlaying) {
+      listeningStarted();
+      noteListen(book.id, activeChapterIndex);
+    } else {
+      listeningStopped();
+    }
+  }, [ttsPlaying, isAudioChapter, book.id, activeChapterIndex]);
+  useEffect(() => () => { if (!isAudioChapter) listeningStopped(); }, [isAudioChapter]);
+  useEffect(
+    () =>
+      registerEngine({
+        pause: () => {
+          speechRef.current?.pause();
+          setTtsPlaying(false);
+        },
+      }),
+    []
+  );
+
+  const saveLine = () => {
+    saveQuote(book, activeChapterIndex, currentTime, isAudioChapter ? "" : chunks[activeChunk] || "");
+    setSavedNote(true);
+    setTimeout(() => setSavedNote(false), 2600);
+  };
 
   // TTS pauses when the app is backgrounded (the speech engine dies anyway)
   useEffect(() => {
@@ -244,7 +283,7 @@ export default function AudiobookPlayer({
   };
 
   const handleSpeedChange = () => {
-    const speeds = [0.8, 1, 1.25, 1.5];
+    const speeds = [0.8, 1, 1.1, 1.25, 1.5];
     const nextSpeed = speeds[(speeds.indexOf(playbackSpeed) + 1) % speeds.length];
     setPlaybackSpeed(nextSpeed);
     audioPlayer.setRate(nextSpeed);
@@ -371,7 +410,7 @@ export default function AudiobookPlayer({
     voiceOptions.find((v) => v.id === activeVoice?.voiceURI)?.name || activeVoice?.name || "Device Voice";
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#F0F2F5] pb-28" id="player-screen">
+    <div className="flex flex-col min-h-screen bg-[var(--ground)] pb-28" id="player-screen">
       {/* Header (iOS style) */}
       <div className="bg-white border-b border-gray-100 pt-safe-header pb-4 px-4 flex items-center justify-between sticky top-0 z-20 shadow-xs">
         <button
@@ -647,6 +686,25 @@ export default function AudiobookPlayer({
           </div>
         </div>
 
+        <div className="flex items-center gap-2 mb-4">
+          <span className="flex-1 min-w-0 text-[13px] leading-snug text-[var(--soft)]">
+            Tonight's sitting: <strong className="text-[var(--lamp-ink)] font-extrabold">{Math.min(habit.promise.minutes, Math.floor(todaySeconds(habit) / 60))} of {habit.promise.minutes} min</strong>
+            {sleep.mode !== "off" && (
+              <span className="block text-xs muted">
+                {sleep.mode === "chapter" ? "Stops at the end of this chapter" : `Stops in ${Math.ceil((sleep.remaining || 0) / 60)} min`}
+              </span>
+            )}
+          </span>
+          <button onClick={saveLine} aria-label="Save this line" className="w-12 h-12 rounded-2xl bg-white border border-gray-200 flex items-center justify-center text-slate-700">
+            <Bookmark className="w-5 h-5" />
+          </button>
+          <button onClick={() => setShowSleep(true)} aria-label="Sleep timer" className="relative w-12 h-12 rounded-2xl bg-white border border-gray-200 flex items-center justify-center text-slate-700">
+            <Moon className="w-5 h-5" />
+            {sleep.mode !== "off" && <span className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-[var(--lamp-strong)]" />}
+          </button>
+        </div>
+        {savedNote && <p role="status" className="text-xs font-bold text-[var(--teal-ink)] -mt-2 mb-3">Saved to your lines{isAudioChapter ? " — add the words in Journey › Saved lines" : ""}.</p>}
+
         <div className="flex justify-between items-center">
           <button
             onClick={handleSpeedChange}
@@ -760,6 +818,10 @@ export default function AudiobookPlayer({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {showSleep && (
+        <SleepSheet chapterTitle={currentChapter.title} chapterLeft={Math.max(0, duration - currentTime)} onClose={() => setShowSleep(false)} />
+      )}
     </div>
   );
 }

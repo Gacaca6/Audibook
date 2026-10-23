@@ -4,7 +4,7 @@
    (SF Pro on iPhone), and nothing to break offline or under COOP/COEP. */
 @theme {
   --font-sans: ui-rounded, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: ui-rounded, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
@@ -55,3 +55,69 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* ---- Cream (default) and Black themes. Audi and the violet buttons keep
+   their colours in both; only paper, ink and lines change. The Tailwind
+   gray/slate scales are remapped so every existing screen follows along. */
+:root {
+  color-scheme: light;
+  --lamp: #FFB547;
+  --ground: #FBF7EF; --surface: #FFFFFF; --raised: #F3EDE2; --line: #E8DFD0; --line2: #DCCFBB;
+  --ink: #1F1A15; --ink2: #5C5348; --ink3: #6E6357; --soft: #3D362E; --link: #5B3BE8;
+  --hl: #FBE7B8; --gold: #8A6420; --unlit: #BDB1A0; --track-off: #D3C8B6;
+  --teal-ink: #1D7563; --teal-bg: #DCF2EA; --ok-ink: #155C4C; --shadow: rgba(80, 50, 20, 0.16);
+  --lamp-ink: color-mix(in srgb, var(--lamp) 52%, black);
+  --lamp-strong: color-mix(in srgb, var(--lamp) 80%, black);
+  --color-gray-50: #F8F3EA; --color-gray-100: #F3EDE2; --color-gray-200: #E8DFD0; --color-gray-300: #DCCFBB;
+  --color-gray-400: #7A6F62; --color-gray-500: #6E6357; --color-gray-600: #5C5348; --color-gray-700: #3D362E;
+  --color-gray-800: #2A241E; --color-gray-900: #1F1A15;
+  --color-slate-50: #F8F3EA; --color-slate-100: #F3EDE2; --color-slate-200: #E8DFD0; --color-slate-300: #BDB1A0;
+  --color-slate-400: #7A6F62; --color-slate-500: #6E6357; --color-slate-600: #5C5348; --color-slate-700: #3D362E;
+  --color-slate-800: #1F1A15; --color-slate-900: #1F1A15;
+}
+:root[data-theme="black"] {
+  color-scheme: dark;
+  --ground: #0B0B0C; --surface: #161618; --raised: #1F1F22; --line: #2A2A2E; --line2: #36363B;
+  --ink: #F4F1EC; --ink2: #B9B4AC; --ink3: #8D8880; --soft: #D8D4CD; --link: #B3A2FF;
+  --hl: #2E2A1E; --gold: #E7C48A; --unlit: #4A4A50; --track-off: #3C3C42;
+  --teal-ink: #7FE0C8; --teal-bg: #10302B; --ok-ink: #B9F2E4; --shadow: rgba(0, 0, 0, 0.5);
+  --lamp-ink: var(--lamp); --lamp-strong: var(--lamp);
+  --color-gray-50: #131315; --color-gray-100: #1F1F22; --color-gray-200: #2A2A2E; --color-gray-300: #36363B;
+  --color-gray-400: #8D8880; --color-gray-500: #A39E96; --color-gray-600: #B9B4AC; --color-gray-700: #D8D4CD;
+  --color-gray-800: #EAE6E0; --color-gray-900: #F4F1EC;
+  --color-slate-50: #131315; --color-slate-100: #1F1F22; --color-slate-200: #2A2A2E; --color-slate-300: #4A4A50;
+  --color-slate-400: #8D8880; --color-slate-500: #A39E96; --color-slate-600: #B9B4AC; --color-slate-700: #D8D4CD;
+  --color-slate-800: #F4F1EC; --color-slate-900: #F4F1EC;
+  --color-amber-50: #2E2A1E; --color-amber-200: #5A4A20; --color-red-50: #3A1622; --color-red-100: #4A1C2A;
+  --color-yellow-50: #2E2A1E; --color-yellow-100: #3A321C;
+}
+:root[data-theme="black"] .bg-white,
+:root[data-theme="black"] .bg-white\/95 { background-color: var(--surface); }
+:root[data-theme="black"] .text-\[\#1A1A1A\] { color: var(--ink); }
+body { background: var(--ground); color: var(--ink); }
+
+.serif { font-family: var(--font-display); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 24px; }
+.eyebrow { font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink3); }
+.muted { color: var(--ink2); }
+.btn-primary {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0 18px;
+  border-radius: 18px; background: #6D4AFF; color: #fff; font-weight: 800; font-size: 15px;
+}
+.btn-primary:active, .btn-quiet:active, .chip:active { transform: scale(0.98); }
+.btn-quiet {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 16px;
+  border-radius: 16px; background: var(--surface); border: 1px solid var(--line2); color: var(--ink); font-weight: 800; font-size: 15px;
+}
+.chip {
+  min-height: 40px; padding: 0 14px; border-radius: 999px; border: 2px solid var(--line); background: var(--ground);
+  color: var(--ink); font-weight: 700; font-size: 14px;
+}
+.chip[aria-checked="true"], .chip[aria-pressed="true"] { border-color: #6D4AFF; background: #6D4AFF; color: #fff; }
+.switch {
+  width: 52px; height: 32px; flex: none; border-radius: 999px; background: var(--track-off); padding: 3px;
+  display: flex; justify-content: flex-start; transition: background 0.2s;
+}
+.switch::after { content: ""; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); }
+.switch[aria-checked="true"] { background: #6D4AFF; justify-content: flex-end; }
+:focus-visible { outline: 3px solid #6D4AFF; outline-offset: 2px; }
