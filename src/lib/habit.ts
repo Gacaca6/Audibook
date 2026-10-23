@@ -32,6 +32,7 @@ export interface HabitState {
   recallDay?: string; // day the recall question was answered
   bannerWeek?: string; // Monday the fresh-start banner was dismissed
   celebratedDay?: string;
+  favourites: string[];
 }
 
 const KEY = "aubi_habit_v1";
@@ -43,6 +44,7 @@ const DEFAULTS: HabitState = {
   theme: "cream",
   lamp: "#FFB547",
   sleep: { fade: true, shake: false, rewind: true },
+  favourites: [],
 };
 
 export const CUES = ["finish dinner", "brush my teeth", "get into bed", "start my commute"];
@@ -108,7 +110,7 @@ export function weekStart(d = new Date()): Date {
   return addDays(x, -((x.getDay() + 6) % 7));
 }
 
-// ---- listening clock (wall time while audio or the device voice plays) ----
+// ---- listening clock (wall time while audio plays or the reader is active) ----
 
 let startedAt: number | null = null;
 let flushTimer: number | undefined;

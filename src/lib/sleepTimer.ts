@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { getHabit, todaySeconds, targetSeconds } from "./habit";
 
-// Sleep timer shared by both engines (narrated MP3s and the device voice).
+// Sleep timer for the narrated audiobook engine.
 // Each engine registers how to pause itself and how to set its volume; the
 // timer fades the last 30 seconds, stops at the end of a chapter or sitting,
 // and a shake adds ten more minutes.

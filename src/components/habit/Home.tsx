@@ -60,8 +60,8 @@ export default function Home({ books, profile, online, initialSearch, swapPrompt
   const routines = ROUTINES.filter((r) => h.routines[r.id]);
 
   return (
-    <div className="flex flex-col gap-4 text-[var(--ink)]">
-      <header className="flex items-center justify-between">
+    <div className="h-full flex flex-col text-[var(--ink)]">
+      <header className="shrink-0 flex items-center justify-between px-4 pt-safe-header pb-3 bg-[var(--ground)]">
         <div className="flex items-center gap-2.5">
           <span className="w-11 h-11 rounded-[14px] bg-[#6D4AFF] flex items-center justify-center"><AudiMascot mood="happy" className="w-10 h-10" /></span>
           <span className="serif text-lg font-bold">Audibook</span>
@@ -73,6 +73,7 @@ export default function Home({ books, profile, online, initialSearch, swapPrompt
         </div>
       </header>
 
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-6 flex flex-col gap-4">
       <h1 className="serif text-[30px] font-bold leading-tight tracking-tight px-0.5">
         What shall we listen to {hour >= 17 || hour < 4 ? "tonight" : hour < 12 ? "this morning" : "today"}?
       </h1>
@@ -168,6 +169,7 @@ export default function Home({ books, profile, online, initialSearch, swapPrompt
           <p className="text-sm muted mt-1">Finding new books needs internet. Everything on your shelf still plays.</p>
         </div>
       )}
+      </div>
     </div>
   );
 }

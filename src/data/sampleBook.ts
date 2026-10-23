@@ -1,6 +1,6 @@
 import { Book } from "../types";
 
-// The starter audiobook every new user gets, narrated by the device's own voice.
+// The starter book every new user gets, opened in the reader.
 export const sampleBook: Book = {
   id: "audi-adventures",
   title: "Audi's Adventures in Language Land",

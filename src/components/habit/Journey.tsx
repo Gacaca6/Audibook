@@ -56,13 +56,18 @@ export default function Journey({ profile, books, onOpen }: { profile: UserProfi
   ];
 
   return (
-    <div className="flex flex-col gap-3.5 text-[var(--ink)]">
+    <div className="h-full flex flex-col text-[var(--ink)]">
+      <header className="shrink-0 flex items-center justify-between px-5 pt-safe-header pb-3">
+        <h1 className="serif text-[28px] font-bold tracking-tight">Journey</h1>
+        {h.promise.showGoals && <span className="h-8 px-3 rounded-full bg-[var(--surface)] border border-[var(--line)] text-xs font-extrabold flex items-center">{profile.xp.toLocaleString()} XP</span>}
+      </header>
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-6 flex flex-col gap-3.5">
       <section className="flex flex-col items-center text-center pt-2">
         <div className="relative w-23 h-23 rounded-[30px] bg-[#6D4AFF] flex items-center justify-center shadow-[0_18px_40px_rgba(109,74,255,0.4)]">
           <AudiMascot mood="celebrating" className="w-20 h-20" />
           {h.promise.showGoals && <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 h-6 px-2.5 rounded-full bg-[var(--lamp)] text-[#1A1206] text-[11px] font-extrabold tracking-wide flex items-center whitespace-nowrap">LEVEL {level}</span>}
         </div>
-        <h1 className="serif text-[30px] font-bold tracking-tight mt-6">Your reading journey</h1>
+        <h2 className="serif text-[26px] font-bold tracking-tight mt-6">Your reading journey</h2>
         {h.promise.showGoals && (
           <>
             <p className="text-sm font-semibold muted mt-1">{name}{next ? ` · ${next - profile.xp} XP to level ${level + 1}` : ""}</p>
@@ -212,6 +217,7 @@ export default function Journey({ profile, books, onOpen }: { profile: UserProfi
           ))}
         </div>
       </section>
+      </div>
     </div>
   );
 }

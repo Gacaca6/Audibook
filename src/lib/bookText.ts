@@ -144,9 +144,11 @@ export function attachQuizzes(book: Book, text: string): Book {
     const slice = text.slice(cursor, cursor + sliceLength);
     cursor += sliceLength;
 
-    if (slice.length < 2000) return chapter; // too little text to quiz fairly
+    // The slice doubles as the read-along text for this chapter
+    if (slice.length < 2000) return { ...chapter, text: slice }; // too little text to quiz fairly
     return {
       ...chapter,
+      text: slice,
       quiz: generateQuiz(slice),
       summary: chapter.summary || extractiveSummary(slice),
     };

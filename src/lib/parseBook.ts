@@ -201,6 +201,45 @@ async function parseEpub(
 
 // ---------- PDF ----------
 
+interface PdfItem { str?: string; transform?: number[]; height?: number; hasEOL?: boolean }
+
+/**
+ * Rebuild real paragraphs from a PDF page: group text runs into lines by
+ * their baseline, then start a new paragraph on a larger-than-usual gap or
+ * after a short line that ends a sentence. Drops lone page numbers and
+ * re-joins words hyphenated across lines, so the reader gets proper prose.
+ */
+function pdfPageParagraphs(items: PdfItem[]): string {
+  const lines: Array<{ y: number; x: number; text: string; h: number }> = [];
+  for (const it of items) {
+    if (!it.str || !it.transform) continue;
+    const x = it.transform[4];
+    const y = it.transform[5];
+    const last = lines[lines.length - 1];
+    if (last && Math.abs(last.y - y) < Math.max(2, (it.height || 10) * 0.4)) last.text += (/\s$/.test(last.text) || /^\s/.test(it.str) ? "" : " ") + it.str;
+    else lines.push({ y, x, text: it.str, h: it.height || 10 });
+  }
+  const kept = lines.map((l) => ({ ...l, text: l.text.replace(/\s+/g, " ").trim() })).filter((l) => l.text && !/^\d{1,4}$/.test(l.text));
+  if (!kept.length) return "";
+  const gaps = kept.slice(1).map((l, i) => Math.abs(kept[i].y - l.y)).filter((g) => g > 0).sort((a, b) => a - b);
+  const usual = gaps[Math.floor(gaps.length / 2)] || 14;
+  const longest = Math.max(...kept.map((l) => l.text.length));
+  const paras: string[] = [];
+  let cur = "";
+  kept.forEach((l, i) => {
+    const prev = kept[i - 1];
+    const breakHere =
+      prev && (Math.abs(prev.y - l.y) > usual * 1.45 || (prev.text.length < longest * 0.72 && /[.!?:"”’)]$/.test(prev.text)) || l.x > prev.x + 12);
+    if (breakHere && cur) {
+      paras.push(cur);
+      cur = "";
+    }
+    cur = cur ? (/[A-Za-z]-$/.test(cur) ? cur.slice(0, -1) + l.text : cur + " " + l.text) : l.text;
+  });
+  if (cur) paras.push(cur);
+  return paras.join("\n\n");
+}
+
 async function parsePdf(file: File, onProgress: OnProgress): Promise<string> {
   const pdfjs = await import("pdfjs-dist");
   const workerUrl = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
@@ -211,11 +250,7 @@ async function parsePdf(file: File, onProgress: OnProgress): Promise<string> {
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
-    const pageText = content.items
-      .map((item) => ("str" in item ? item.str : ""))
-      .join(" ")
-      .replace(/\s+/g, " ")
-      .trim();
+    const pageText = pdfPageParagraphs(content.items as PdfItem[]);
     if (pageText) pages.push(pageText);
     onProgress({ stage: "extracting", percent: 5 + Math.round((i / pdf.numPages) * 60) });
   }

@@ -101,15 +101,15 @@ export default function BookElsewhere({ query, shelfBookIds, addingId, onGet, on
           <p className="serif text-lg font-bold leading-snug">{book.title}</p>
           <p className="text-xs font-semibold muted">{book.author}{book.year ? ` · ${book.year}` : ""}</p>
           <p className="text-xs font-extrabold mt-2" style={{ color: free ? "var(--teal-ink)" : "var(--gold)" }}>{free ? "Public domain — free to read" : "Still under copyright"}</p>
-          <p className="text-xs muted mt-1 leading-snug">{free ? "No human recording yet, but Audi can read it to you." : "Newer books can't be shared for free here — but you can still listen without paying."}</p>
+          <p className="text-xs muted mt-1 leading-snug">{free ? "No human recording yet, but you can read the free ebook here." : "Newer books can't be shared for free here — but you can still listen without paying."}</p>
         </div>
       </div>
 
       <div className="card overflow-hidden">
-        {free && option(voiceState === "working" ? Loader2 : Mic, voiceState === "none" ? "No free text found" : "Listen with the device voice", "Fetches the public-domain text from Project Gutenberg and narrates it, offline.", { onClick: voiceState === "idle" ? listenWithVoice : undefined })}
+        {free && option(voiceState === "working" ? Loader2 : BookOpen, voiceState === "none" ? "No free text found" : "Read the free ebook", "Fetches the public-domain text from Project Gutenberg into your reader — works offline after.", { onClick: voiceState === "idle" ? listenWithVoice : undefined })}
         {!free && option(Library, "Borrow it free from your library", "Libby lends ebooks and audiobooks with a free library card.", { href: `https://www.overdrive.com/search?q=${encodeURIComponent(book.title)}` })}
         {option(BookOpen, "See editions and free previews", "Open Library shows samples and where to read it.", { href: `https://openlibrary.org${book.key}` })}
-        {onOwnCopy && option(FileUp, "Own a copy? Add it", "Any DRM-free EPUB, PDF or text file — Audi narrates it on your phone.", { onClick: onOwnCopy })}
+        {onOwnCopy && option(FileUp, "Own a copy? Add it", "Any DRM-free EPUB, PDF or text file — read it here with highlights and notes.", { onClick: onOwnCopy })}
       </div>
       <p className="text-xs text-[var(--ink3)] px-1">Audibook never links to pirated copies.</p>
 

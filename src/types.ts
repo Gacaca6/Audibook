@@ -8,7 +8,7 @@ export interface QuizQuestion {
 export interface Chapter {
   id: number;
   title: string;
-  text: string; // chapter text for TTS narration + read-along ("" for real audiobooks)
+  text: string; // chapter text for the reader / read-along ("" until fetched for real audiobooks)
   duration: number; // seconds (estimated for TTS, real for audio files)
   summary: string; // bite-sized key take-away
   quiz: QuizQuestion[];

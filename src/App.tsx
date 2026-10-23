@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from "react";
 import { Book, Chapter, UserProfile, Achievement } from "./types";
 import Dashboard from "./components/Dashboard";
-import AudiobookPlayer from "./components/AudiobookPlayer";
+import AudiobookPlayer, { PlayerView } from "./components/AudiobookPlayer";
+import Reader from "./components/reader/Reader";
+import { getNotes, updateNotes, forgetNotes } from "./lib/reader";
 import QuizModal from "./components/QuizModal";
-import MiniPlayer from "./components/MiniPlayer";
 import UpdatePrompt from "./components/UpdatePrompt";
 import { motion, AnimatePresence } from "motion/react";
 import * as db from "./lib/db";
@@ -80,6 +81,7 @@ export default function App() {
   const [books, setBooks] = useState<Book[]>([]);
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [playerStartChapter, setPlayerStartChapter] = useState(0);
+  const [playerView, setPlayerView] = useState<PlayerView>("player");
   const [activeQuizChapter, setActiveQuizChapter] = useState<Chapter | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   // Name of a book arriving from the OS (share sheet / "Open with"), if any
@@ -248,6 +250,7 @@ export default function App() {
     if (audioPlayer.getSnapshot().nowPlaying?.book.id === bookId) {
       audioPlayer.stop();
     }
+    forgetNotes(bookId);
     try {
       await db.deleteBook(bookId);
     } catch (err) {
@@ -259,11 +262,6 @@ export default function App() {
     }
   };
 
-  // A newly added book landed on the shelf
-  const handleBookAdded = () => {
-    fetchBooks();
-    handleUpdateXP(25, "add-book");
-  };
 
   // An audiobook fetched from the free library (already saved to IndexedDB)
   const handleBookFetched = (book: Book) => {
@@ -282,17 +280,32 @@ export default function App() {
     }
   };
 
-  // Select audiobook to listen
-  const handleSelectBook = (book: Book) => {
-    setPlayerStartChapter(0);
+  // A spine on the shelf: narrated books open their book page (or the
+  // player if they're already playing); your own books open in the reader
+  // where you left off.
+  const handleOpenBook = (book: Book) => {
+    const np = audioPlayer.getSnapshot().nowPlaying;
+    if (book.source === "librivox") {
+      const playing = np?.book.id === book.id;
+      setPlayerStartChapter(playing ? np!.chapterIndex : book.id === getHabit().lastListen?.bookId ? getHabit().lastListen!.chapterIndex : 0);
+      setPlayerView(playing ? "player" : "book");
+    } else {
+      setPlayerStartChapter(getNotes(book.id).position.chapter);
+    }
     setSelectedBook(book);
-    // Track achievement
-    handleUpdateXP(5); // listening enter reward
+  };
+
+  // A book you added from your phone landed on the shelf
+  const handleBookUploaded = (book: Book) => {
+    setBooks((prev) => [book, ...prev.filter((b) => b.id !== book.id)]);
+    handleUpdateXP(25, "add-book");
+    setToastText(`"${book.title}" is on your shelf.`);
   };
 
   // Open a book at a chapter (tonight's sitting, a saved line, a routine)
   const handleListen = (book: Book, chapterIndex: number) => {
     setPlayerStartChapter(chapterIndex);
+    setPlayerView("player");
     setSelectedBook(book);
   };
 
@@ -340,6 +353,7 @@ export default function App() {
     const book = books.find((b) => b.id === bookId);
     if (!book) return;
     setPlayerStartChapter(chapterIndex);
+    setPlayerView("player");
     setSelectedBook(book);
   };
 
@@ -348,7 +362,14 @@ export default function App() {
   const handleUpdateXPRef = useRef(handleUpdateXP);
   handleUpdateXPRef.current = handleUpdateXP;
   useEffect(() => {
-    audioPlayer.onChapterEnd = () => handleUpdateXPRef.current(10, "listen");
+    audioPlayer.onChapterEnd = (bookId, chapterId) => {
+      handleUpdateXPRef.current(10, "listen");
+      // Last chapter heard → the book counts as finished on the shelf
+      const np = audioPlayer.getSnapshot().nowPlaying;
+      if (np?.book.id === bookId && np.book.chapters[np.book.chapters.length - 1]?.id === chapterId) {
+        updateNotes(bookId, () => ({ finished: true }));
+      }
+    };
     // Storage pressure can evict a downloaded chapter; keep the shelf honest
     audioPlayer.onMissingDownload = (bookId, chapterId) => {
       setBooks((prev) => {
@@ -464,10 +485,10 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--ground)] md:py-8 flex items-center justify-center font-sans overflow-x-hidden select-none">
+    <div className="h-[100dvh] bg-[var(--ground)] md:py-8 flex items-center justify-center font-sans overflow-hidden select-none">
       {/* 📱 Real iPhone 15 Pro simulated device wrapper for desktops, collapses on mobile */}
       <div
-        className="w-full md:max-w-[412px] md:h-[840px] md:rounded-[50px] bg-[var(--ground)] md:shadow-2xl md:border-[12px] md:border-slate-800 md:relative md:overflow-hidden flex flex-col justify-between"
+        className="w-full h-full md:max-w-[412px] md:h-[840px] md:rounded-[50px] bg-[var(--ground)] md:shadow-2xl md:border-[12px] md:border-slate-800 relative overflow-hidden flex flex-col"
         id="iphone-wrapper"
       >
         {/* iOS Native Status Bar (Mocked inside container for immersive look) */}
@@ -524,7 +545,7 @@ export default function App() {
         </AnimatePresence>
 
         {/* Dynamic Screen View Changer */}
-        <div className="flex-1 flex flex-col h-full bg-[var(--ground)] md:pt-10 overflow-y-auto">
+        <div className="flex-1 min-h-0 flex flex-col bg-[var(--ground)] md:pt-10">
           {isLoading ? (
             <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
               <div className="w-12 h-12 border-4 border-[#6D4AFF] border-t-transparent rounded-full animate-spin mb-4" />
@@ -535,47 +556,55 @@ export default function App() {
                animation (throttled rAF in background tabs can stall it) */
             <>
               {selectedBook ? (
-                /* 1. AUDIOBOOK PLAYER SCREEN */
-                <motion.div
-                  key="player"
-                  initial={{ opacity: 0, x: 50 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  className="flex-1 flex flex-col h-full bg-[var(--ground)]"
-                >
-                  <AudiobookPlayer
-                    key={selectedBook.id}
-                    initialChapterIndex={playerStartChapter}
-                    book={selectedBook}
-                    onBack={() => setSelectedBook(null)}
-                    onOpenQuiz={(ch) => setActiveQuizChapter(ch)}
-                    completedQuizzes={userProfile.completedQuizzes}
-                    onUpdateXP={handleUpdateXP}
-                    onUpdateBook={handleUpdateBook}
-                  />
+                <motion.div key={`book-${selectedBook.id}`} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} className="flex-1 min-h-0 flex flex-col">
+                  {selectedBook.source === "librivox" ? (
+                    /* 1. NARRATED AUDIOBOOK: player, book page, read along */
+                    <AudiobookPlayer
+                      key={selectedBook.id}
+                      initialChapterIndex={playerStartChapter}
+                      initialView={playerView}
+                      book={selectedBook}
+                      onBack={() => setSelectedBook(null)}
+                      onOpenQuiz={(ch) => setActiveQuizChapter(ch)}
+                      completedQuizzes={userProfile.completedQuizzes}
+                      onUpdateXP={handleUpdateXP}
+                      onUpdateBook={handleUpdateBook}
+                      onDelete={() => handleDeleteBook(selectedBook.id)}
+                    />
+                  ) : (
+                    /* 2. YOUR OWN BOOK: the reader */
+                    <Reader
+                      key={selectedBook.id}
+                      book={selectedBook}
+                      chapterIndex={Math.min(playerStartChapter, selectedBook.chapters.length - 1)}
+                      onChapter={(i) => {
+                        updateNotes(selectedBook.id, () => ({ position: { chapter: i, sentence: 0 } }));
+                        setPlayerStartChapter(i);
+                      }}
+                      onBack={() => setSelectedBook(null)}
+                      backLabel="Shelf"
+                      onOpenQuiz={(ch) => setActiveQuizChapter(ch)}
+                      onDelete={() => handleDeleteBook(selectedBook.id)}
+                    />
+                  )}
                 </motion.div>
               ) : (
-                /* 2. DASHBOARD VIEW (SHELF & REWARDS) */
-                <motion.div
-                  key="dashboard"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className="flex-1 pt-4 bg-[var(--ground)]"
-                >
+                /* 3. TABS: Discover, Shelf, Journey */
+                <motion.div key="dashboard" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex-1 min-h-0 flex flex-col">
                   <Dashboard
                     books={books}
                     userProfile={userProfile}
-                    selectedBook={selectedBook}
                     initialTab={initialTab}
                     initialSearch={initialSearch}
-                    onSelectBook={handleSelectBook}
-                    onRefreshBooks={handleBookAdded}
+                    onOpenBook={handleOpenBook}
+                    onBookAdded={handleBookUploaded}
                     onBookFetched={handleBookFetched}
-                    onDeleteBook={handleDeleteBook}
                     onUpdateXP={handleUpdateXP}
                     habitScreen={habitScreen}
                     onHabitScreen={setHabitScreen}
                     onListen={handleListen}
                     onStartRoutine={handleStartRoutine}
+                    onOpenNowPlaying={handleOpenNowPlaying}
                   />
                 </motion.div>
               )}
@@ -583,8 +612,6 @@ export default function App() {
           )}
         </div>
 
-        {/* Persistent mini player: pause/resume from anywhere while browsing */}
-        {!selectedBook && !isLoading && <MiniPlayer onOpen={handleOpenNowPlaying} />}
 
         {celebrating && !activeQuizChapter && (
           <SessionDone

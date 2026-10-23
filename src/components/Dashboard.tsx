@@ -1,35 +1,32 @@
 import { useState, useEffect } from "react";
 import { Book, UserProfile } from "../types";
-import { BookOpen, Trophy, CheckCircle, Trash2, Compass, Mic, HardDrive, Library } from "lucide-react";
-import { motion } from "motion/react";
-import BookUploader from "./BookUploader";
-import BookCover from "./BookCover";
+import { Compass, Library, Trophy } from "lucide-react";
 import Home from "./habit/Home";
+import Shelf from "./Shelf";
+import MiniPlayer from "./MiniPlayer";
 import Journey, { HabitScreen } from "./habit/Journey";
 import ReadingPromise from "./habit/ReadingPromise";
 import Routines from "./habit/Routines";
 import SwapScroll from "./habit/SwapScroll";
 import Quotes from "./habit/Quotes";
 import { RoutineId, getHabit } from "../lib/habit";
-import { getStorageInfo, StorageInfo } from "../lib/storage";
 
 interface DashboardProps {
   books: Book[];
   userProfile: UserProfile;
-  selectedBook: Book | null;
   /** Tab requested by a launcher shortcut (?tab=…), if any. */
   initialTab?: "discover" | "books" | "continue" | null;
   /** Search terms handed over by a web+audibook: link, if any. */
   initialSearch?: string | null;
-  onSelectBook: (book: Book) => void;
-  onRefreshBooks: () => void;
+  onOpenBook: (book: Book) => void;
+  onBookAdded: (book: Book) => void;
   onBookFetched: (book: Book) => void;
-  onDeleteBook: (id: string) => void;
   onUpdateXP: (xpGained: number) => void;
   habitScreen: HabitScreen | null;
   onHabitScreen: (s: HabitScreen | null) => void;
   onListen: (book: Book, chapterIndex: number) => void;
   onStartRoutine: (id: RoutineId) => void;
+  onOpenNowPlaying: (bookId: string, chapterIndex: number) => void;
 }
 
 type Tab = "discover" | "books" | "journey";
@@ -40,48 +37,22 @@ const TABS: Array<{ id: Tab; label: string; icon: typeof Compass }> = [
   { id: "journey", label: "Journey", icon: Trophy },
 ];
 
+/** Tabs share one frame: a fixed header, a scrolling middle, and a fixed mini player + tab bar. */
 export default function Dashboard({
-  books,
-  userProfile,
-  initialTab,
-  initialSearch,
-  onSelectBook,
-  onRefreshBooks,
-  onBookFetched,
-  onDeleteBook,
-  onUpdateXP,
-  habitScreen,
-  onHabitScreen,
-  onListen,
-  onStartRoutine,
+  books, userProfile, initialTab, initialSearch, onOpenBook, onBookAdded, onBookFetched, onUpdateXP,
+  habitScreen, onHabitScreen, onListen, onStartRoutine, onOpenNowPlaying,
 }: DashboardProps) {
-  // Discovery is the front door; the shelf is one tap away. A launcher
-  // shortcut can open straight to a specific tab ("continue" resumes
-  // listening, which lives on the shelf).
-  const [activeTab, setActiveTab] = useState<Tab>(
-    // A web+audibook: link always lands on Discover so the search is visible
-    !initialSearch && initialTab === "books" ? "books" : "discover"
-  );
+  const [activeTab, setActiveTab] = useState<Tab>(!initialSearch && initialTab === "books" ? "books" : "discover");
   const [isOnline, setIsOnline] = useState(navigator.onLine);
-  const [storage, setStorage] = useState<StorageInfo | null>(null);
 
-  // Refresh the storage meter whenever the shelf is shown or books change
   useEffect(() => {
-    if (activeTab !== "books") return;
-    getStorageInfo().then(setStorage);
-  }, [activeTab, books]);
-
-  // Monitor network status to show cute status badges
-  useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
-
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
-
+    const on = () => setIsOnline(true);
+    const off = () => setIsOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
     return () => {
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
     };
   }, []);
 
@@ -91,9 +62,8 @@ export default function Dashboard({
   };
 
   return (
-    <div className="flex flex-col gap-5 px-4 pb-32" id="dashboard-container">
-      {/* Main Content Area */}
-      <div className="min-h-[300px]">
+    <div className="h-full flex flex-col bg-[var(--ground)]" id="dashboard-container">
+      <div className="flex-1 min-h-0">
         {activeTab === "discover" ? (
           <Home
             books={books}
@@ -109,190 +79,29 @@ export default function Dashboard({
             onOwnCopy={() => setActiveTab("books")}
           />
         ) : activeTab === "books" ? (
-          <div className="flex flex-col gap-4">
-            <h1 className="serif text-[30px] font-bold tracking-tight px-0.5 text-[var(--ink)]">Your shelf</h1>
-            {/* Drag & Drop uploader — works fully offline, books never leave the device */}
-            <BookUploader onUploadSuccess={onRefreshBooks} />
-
-            {/* Storage meter: keep heavy downloaders out of trouble */}
-            {storage && (
-              <div
-                className={`border rounded-2xl p-3.5 flex items-center gap-3 ${
-                  storage.percentUsed >= 85
-                    ? "bg-amber-50 border-amber-200"
-                    : "bg-white border-gray-200"
-                }`}
-              >
-                <HardDrive
-                  className={`w-4 h-4 shrink-0 ${storage.percentUsed >= 85 ? "text-amber-500" : "text-slate-300"}`}
-                />
-                <div className="flex-1">
-                  <div className="flex justify-between items-center">
-                    <span className="font-sans font-black text-[10px] text-slate-500 uppercase tracking-wide">
-                      Device storage
-                    </span>
-                    <span className="font-mono text-[9px] text-slate-400 font-bold">
-                      {storage.usedMB >= 1024
-                        ? `${(storage.usedMB / 1024).toFixed(1)}GB`
-                        : `${storage.usedMB}MB`}{" "}
-                      of ~
-                      {storage.quotaMB >= 1024
-                        ? `${(storage.quotaMB / 1024).toFixed(1)}GB`
-                        : `${storage.quotaMB}MB`}
-                    </span>
-                  </div>
-                  <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden mt-1.5">
-                    <div
-                      className={`h-full rounded-full transition-all ${
-                        storage.percentUsed >= 85 ? "bg-amber-400" : "bg-[#6D4AFF]"
-                      }`}
-                      style={{ width: `${Math.max(2, storage.percentUsed)}%` }}
-                    />
-                  </div>
-                  {storage.percentUsed >= 85 && (
-                    <p className="font-sans text-[10px] text-amber-600 font-bold mt-1.5">
-                      Storage is getting full — remove downloaded chapters you've finished to make room.
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Books Shelf List */}
-            <div className="flex flex-col gap-3 mt-1">
-              <h3 className="font-display font-black text-slate-800 text-sm tracking-wide uppercase px-1">
-                {books.length} {books.length === 1 ? "book" : "books"}
-              </h3>
-
-              {books.length === 0 ? (
-                <div className="bg-white border border-gray-200 rounded-[2rem] p-8 text-center shadow-sm">
-                  <BookOpen className="w-10 h-10 mx-auto text-slate-300 mb-3" />
-                  <p className="font-display font-black text-sm text-slate-500">No books found in your shelf!</p>
-                  <p className="font-sans text-xs text-slate-400 mt-1 max-w-xs mx-auto font-bold">
-                    Search the free library in Discover, or add your own EPUB, PDF, or text file above!
-                  </p>
-                </div>
-              ) : (
-                books.map((book) => {
-                  const isProcessing = book.status === "processing";
-                  const isError = book.status === "error";
-                  const isRealAudio = book.source === "librivox";
-
-                  return (
-                    <motion.div
-                      key={book.id}
-                      layoutId={`book-card-${book.id}`}
-                      className={`bg-white border border-gray-200 rounded-[2rem] p-4.5 flex flex-col justify-between shadow-sm transition-all relative overflow-hidden ${
-                        isProcessing
-                          ? "animate-pulse"
-                          : isError
-                          ? "border-red-200 bg-red-50/20"
-                          : "hover:border-[#6D4AFF] cursor-pointer"
-                      }`}
-                      onClick={() => !isProcessing && !isError && onSelectBook(book)}
-                    >
-                      {/* Processing Overlay Badge */}
-                      {isProcessing && (
-                        <div className="absolute top-0 left-0 bg-[#6D4AFF] h-1.5 w-full animate-pulse" />
-                      )}
-
-                      <div className="flex justify-between items-start">
-                        <div className="flex gap-3">
-                          {/* Book cover: offline-aware artwork with gradient fallback */}
-                          <BookCover book={book} className="w-12 h-16 rounded-xl shrink-0 shadow-sm" />
-
-                          <div>
-                            <h4 className="font-display font-black text-[#1A1A1A] text-sm tracking-tight leading-snug line-clamp-1">
-                              {book.title}
-                            </h4>
-                            <p className="font-sans text-xs text-slate-400 mt-0.5 font-bold">By {book.author}</p>
-
-                            <div className="flex gap-2.5 items-center mt-2.5 text-[10px] font-black">
-                              {isProcessing ? (
-                                <span className="text-[#6D4AFF] flex items-center gap-1 bg-[#6D4AFF]/10 px-2 py-0.5 rounded-lg border border-[#6D4AFF]/20">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-[#6D4AFF] animate-ping" />
-                                  Writing Audiobook...
-                                </span>
-                              ) : isError ? (
-                                <span className="text-red-500 bg-red-50 px-2 py-0.5 rounded-lg border border-red-100">
-                                  Conversion Failed
-                                </span>
-                              ) : (
-                                <>
-                                  {isRealAudio ? (
-                                    <span className="text-[#00B3A4] bg-[#E0F7F4] border border-[#00B3A4]/20 px-2 py-0.5 rounded-lg flex items-center gap-1">
-                                      <Mic className="w-3 h-3" /> Human narrated
-                                      {book.runtime ? ` • ${book.runtime}` : ""}
-                                    </span>
-                                  ) : (
-                                    <span className="text-slate-500 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded-lg">
-                                      {book.totalWords} words
-                                    </span>
-                                  )}
-                                  <span className="text-[#D95E22] bg-[#FFF3EC] border border-[#FFD9C7] px-2 py-0.5 rounded-lg">
-                                    +{book.xpReward} XP Gift
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Delete Button (Keep list tidy) */}
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (confirm(`Remove "${book.title}" from your shelf?`)) {
-                              onDeleteBook(book.id);
-                            }
-                          }}
-                          className="text-gray-300 hover:text-red-500 p-1.5 rounded-xl hover:bg-red-50 transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-
-                      {/* Playback Progress Indicator */}
-                      {!isProcessing && !isError && (
-                        <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between">
-                          <span className="font-sans text-[10px] font-black text-gray-400">PLAYBACK STATUS</span>
-                          <span className="text-[#6D4AFF] font-sans font-black text-xs flex items-center gap-1 bg-[#6D4AFF]/10 px-3 py-1 rounded-xl">
-                            <CheckCircle className="w-4 h-4 text-[#6D4AFF] fill-[#6D4AFF]" /> Listen Now
-                          </span>
-                        </div>
-                      )}
-                    </motion.div>
-                  );
-                })
-              )}
-            </div>
-          </div>
+          <Shelf books={books} onOpen={onOpenBook} onAdded={onBookAdded} />
         ) : (
           <Journey profile={userProfile} books={books} onOpen={onHabitScreen} />
         )}
       </div>
 
-      {/* Legal / attribution footer */}
-      <div className="pt-2 pb-1 text-center">
-        <p className="font-sans text-[10px] text-slate-400 font-bold leading-relaxed">
-          Audiobooks are public-domain recordings by{" "}
-          <a
-            href="https://librivox.org"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline underline-offset-2"
-          >
-            LibriVox
-          </a>{" "}
-          volunteers.
-          <br />
-          <a href="privacy.html" className="underline underline-offset-2 text-slate-500">
-            Privacy Policy
-          </a>
-          <span className="mx-1.5">·</span>
-          <span>No accounts, no ads, no tracking</span>
-        </p>
-      </div>
+      <MiniPlayer onOpen={onOpenNowPlaying} />
+
+      <nav aria-label="Main" className="shrink-0 bg-[var(--tabbar)] border-t border-[var(--line)] pb-safe-nav">
+        <div className="max-w-[412px] mx-auto grid grid-cols-3 px-3 pt-2 pb-3">
+          {TABS.map(({ id, label, icon: Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button key={id} onClick={() => setActiveTab(id)} aria-current={active ? "page" : undefined} className={`flex flex-col items-center gap-0.5 text-[11px] font-extrabold ${active ? "text-[var(--ink)]" : "text-[var(--ink3)]"}`}>
+                <span className={`w-14.5 h-7.5 rounded-full flex items-center justify-center ${active ? "bg-[var(--raised)] text-[var(--lamp-ink)]" : ""}`}>
+                  <Icon className="w-5 h-5" />
+                </span>
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {habitScreen === "promise" && <ReadingPromise onBack={() => onHabitScreen(null)} />}
       {habitScreen === "routines" && <Routines onBack={() => onHabitScreen(null)} />}
@@ -307,31 +116,6 @@ export default function Dashboard({
           }}
         />
       )}
-
-      {/* Fixed bottom tab bar */}
-      <nav className="fixed bottom-0 inset-x-0 mx-auto max-w-[412px] bg-white/95 backdrop-blur-md border-t border-gray-100 z-30 pb-safe-nav">
-        <div className="max-w-[412px] mx-auto flex">
-          {TABS.map(({ id, label, icon: Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                onClick={() => setActiveTab(id)}
-                className={`flex-1 flex flex-col items-center gap-1 pt-3 pb-5 transition-colors ${
-                  active ? "text-[#6D4AFF]" : "text-gray-400"
-                }`}
-              >
-                <span
-                  className={`px-4 py-1 rounded-2xl transition-colors ${active ? "bg-[#6D4AFF]/10" : ""}`}
-                >
-                  <Icon className={`w-5 h-5 ${active ? "stroke-[2.5]" : ""}`} />
-                </span>
-                <span className="font-sans font-black text-[10px] tracking-wide">{label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
     </div>
   );
 }
