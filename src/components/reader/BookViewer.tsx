@@ -13,6 +13,7 @@ import { listeningStarted, listeningStopped, noteListen, saveQuote, useHabit } f
 import { getBookFile } from "../../lib/db";
 import { loadFoliate } from "../../lib/importBook";
 import { define, lookupTerm, saveWord, isWordSaved, Definition } from "../../lib/dictionary";
+import { BookDetailsSheet } from "../Shelf";
 
 // The full book viewer: EPUB, MOBI, AZW3, FB2, CBZ and PDF rendered exactly
 // as published by foliate-js (vendored in public/foliate). Paginated or
@@ -109,9 +110,10 @@ interface Props {
   onDelete: () => void;
   /** PDFs with text can switch to the plain-text reader. */
   onReflow?: () => void;
+  onUpdateBook: (book: Book) => void;
 }
 
-export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflow }: Props) {
+export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflow, onUpdateBook }: Props) {
   const notes = useNotes(book.id);
   const st = useReaderSettings();
   const habit = useHabit();
@@ -125,7 +127,7 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
   const [chrome, setChrome] = useState(true);
   const [loc, setLoc] = useState({ fraction: notes.fraction || 0, label: "", minutes: 0, cfi: notes.cfi || "" });
   const [sel, setSel] = useState<Selected | null>(null);
-  const [sheet, setSheet] = useState<null | "type" | "contents" | "search" | "note" | "define">(null);
+  const [sheet, setSheet] = useState<null | "type" | "contents" | "search" | "note" | "define" | "details">(null);
   const [tab, setTab] = useState<"toc" | "notes" | "marks">("toc");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Array<{ label: string; hits: SearchHit[] }>>([]);
@@ -587,7 +589,8 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
               ))}
             </ul>
           )}
-          {onReflow && <button onClick={onReflow} className="w-full mt-5 h-11 text-sm font-extrabold text-[var(--link)]">Read as plain text</button>}
+          <button onClick={() => setSheet("details")} className="btn-quiet w-full mt-5">Edit title and author</button>
+          {onReflow && <button onClick={onReflow} className="w-full mt-2 h-11 text-sm font-extrabold text-[var(--link)]">Read as plain text</button>}
           <button onClick={() => confirm(`Remove "${book.title}" with its highlights and notes from your shelf?`) && onDelete()} className="w-full mt-2 h-11 text-sm font-extrabold text-[#C2416A]">Remove book from shelf</button>
         </Sheet>
       )}
@@ -613,6 +616,10 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
             ))}
           </div>
         </Sheet>
+      )}
+
+      {sheet === "details" && (
+        <BookDetailsSheet book={book} onClose={() => setSheet(null)} onSave={(b) => { onUpdateBook(b); setSheet(null); }} onDelete={onDelete} />
       )}
 
       {sheet === "note" && sel && (

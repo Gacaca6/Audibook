@@ -7,9 +7,10 @@ import { getNotes, updateNotes, forgetNotes } from "./lib/reader";
 import QuizModal from "./components/QuizModal";
 import UpdatePrompt from "./components/UpdatePrompt";
 import { motion, AnimatePresence } from "motion/react";
+import { Trophy, X } from "lucide-react";
 import * as db from "./lib/db";
 import { audioPlayer } from "./lib/audioPlayer";
-import { importBookFile, VIEWER_FORMATS, warmReaderCache } from "./lib/importBook";
+import { importBookFile, VIEWER_FORMATS, warmReaderCache, cleanTitle } from "./lib/importBook";
 import BookViewer from "./components/reader/BookViewer";
 import { listenForIncomingFiles, readShortcutTab, readProtocolQuery } from "./lib/fileIntake";
 import { registerPeriodicRefresh, onQueuedDownloadFinished } from "./lib/backgroundSync";
@@ -165,6 +166,17 @@ export default function App() {
         await db.saveBook(sampleBook);
         stored = [sampleBook];
       }
+      // Books added before titles were cleaned up may be called "Untitled"
+      stored = await Promise.all(
+        stored.map(async (b) => {
+          if (b.source === "librivox" || !b.fileName) return b;
+          const title = cleanTitle(b.title, b.fileName);
+          if (title === b.title) return b;
+          const fixed = { ...b, title };
+          await db.saveBook(fixed).catch(() => {});
+          return fixed;
+        })
+      );
       stored.sort((a, b) => (a.uploadDate < b.uploadDate ? 1 : -1));
       setBooks(stored);
       warmReaderCache(stored.some((b) => b.format === "pdf"));
@@ -233,7 +245,16 @@ export default function App() {
 
   // Display toast notification when achievements unlock (watches state so the
   // profile updaters above stay pure)
-  const [toastText, setToastText] = useState<string | null>(null);
+  // One short message at a time. Every kind closes itself, and none shows
+  // while a book is open (it used to sit over the reader's back button).
+  const [toast, setToast] = useState<{ text: string; kind: "trophy" | "info" | "error" } | null>(null);
+  const setToastText = (text: string | null, kind: "trophy" | "info" | "error" = "info") =>
+    setToast(text ? { text, kind } : null);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), toast.kind === "error" ? 6000 : 3500);
+    return () => clearTimeout(timer);
+  }, [toast]);
   const seenUnlocksRef = useRef<Set<string>>(
     new Set(userProfile.achievements.filter((a) => a.unlocked).map((a) => a.id))
   );
@@ -241,12 +262,31 @@ export default function App() {
     for (const ach of userProfile.achievements) {
       if (ach.unlocked && !seenUnlocksRef.current.has(ach.id)) {
         seenUnlocksRef.current.add(ach.id);
-        setToastText(`🏆 Trophy Unlocked: "${ach.title}"! ${ach.icon}`);
-        const timer = setTimeout(() => setToastText(null), 4500);
-        return () => clearTimeout(timer);
+        setToastText(`Trophy unlocked: ${ach.title}`, "trophy");
+        return;
       }
     }
   }, [userProfile.achievements]);
+
+  // An open book is a step in history, so the phone's back button or back
+  // swipe closes it (and the on-screen "Shelf" button walks the same path).
+  useEffect(() => {
+    const onPop = () => {
+      setSelectedBook(null);
+      setActiveQuizChapter(null);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  useEffect(() => {
+    if (selectedBook && !window.history.state?.audibookBook) {
+      window.history.pushState({ audibookBook: true }, "");
+    }
+  }, [selectedBook]);
+  const closeBook = () => {
+    if (window.history.state?.audibookBook) window.history.back();
+    else setSelectedBook(null);
+  };
 
   // Delete a book (and its stored audio + cover)
   const handleDeleteBook = async (bookId: string) => {
@@ -261,9 +301,7 @@ export default function App() {
       console.error("Failed to delete book from storage:", err);
     }
     setBooks((prev) => prev.filter((b) => b.id !== bookId));
-    if (selectedBook?.id === bookId) {
-      setSelectedBook(null);
-    }
+    if (selectedBook?.id === bookId) closeBook();
   };
 
 
@@ -442,9 +480,9 @@ export default function App() {
         const book = await importBookFile(file);
         await fetchBooks();
         handleUpdateXPRef.current(25, "add-book");
-        setToastText(`"${book.title}" was added to your shelf! 📚`);
+        setToastText(`"${book.title}" is on your shelf`);
       } catch (err: any) {
-        setToastText(err?.message || "That file couldn't be opened.");
+        setToastText(err?.message || "That file couldn't be opened.", "error");
       } finally {
         setImportingFile(null);
       }
@@ -529,21 +567,28 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Floating Trophys Unlock Banner (Toast) */}
+        {/* Short messages: bottom of the screen, above the tab bar, never over a book */}
         <AnimatePresence>
-          {toastText && (
-            <motion.div
-              initial={{ opacity: 0, y: -40, scale: 0.9 }}
-              animate={{ opacity: 1, y: 15, scale: 1 }}
-              exit={{ opacity: 0, y: -20, scale: 0.9 }}
-              className="absolute top-safe left-4 right-4 bg-[#FF7A45] border-2 border-[#E35D28] rounded-2xl p-3.5 flex items-center gap-3 shadow-lg z-40 text-white"
+          {toast && !selectedBook && (
+            <motion.button
+              type="button"
+              role="status"
+              onClick={() => setToast(null)}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 20 }}
+              className={`absolute left-4 right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+150px)] z-40 rounded-2xl px-4 py-3 flex items-center gap-3 text-left shadow-lg border ${
+                toast.kind === "trophy"
+                  ? "bg-[#FF7A45] border-[#E35D28] text-white"
+                  : toast.kind === "error"
+                  ? "bg-[var(--surface)] border-[#D65C7C] text-[var(--ink)]"
+                  : "bg-[var(--ink)] border-transparent text-[var(--ground)]"
+              }`}
             >
-              <div className="bg-white p-2 rounded-xl text-lg shadow-sm">🏆</div>
-              <div className="text-left">
-                <h5 className="font-sans font-extrabold text-[#4A1B06] text-xs uppercase tracking-wide">Quest Mastery!</h5>
-                <p className="font-sans font-bold text-white text-xs">{toastText}</p>
-              </div>
-            </motion.div>
+              {toast.kind === "trophy" && <Trophy className="w-5 h-5 shrink-0" />}
+              <span className="flex-1 text-sm font-bold">{toast.text}</span>
+              <X className="w-4 h-4 shrink-0 opacity-70" aria-label="Dismiss" />
+            </motion.button>
           )}
         </AnimatePresence>
 
@@ -567,7 +612,7 @@ export default function App() {
                       initialChapterIndex={playerStartChapter}
                       initialView={playerView}
                       book={selectedBook}
-                      onBack={() => setSelectedBook(null)}
+                      onBack={closeBook}
                       onOpenQuiz={(ch) => setActiveQuizChapter(ch)}
                       completedQuizzes={userProfile.completedQuizzes}
                       onUpdateXP={handleUpdateXP}
@@ -579,10 +624,11 @@ export default function App() {
                     <BookViewer
                       key={selectedBook.id}
                       book={selectedBook}
-                      onBack={() => setSelectedBook(null)}
+                      onBack={closeBook}
                       onOpenQuiz={(ch) => setActiveQuizChapter(ch)}
                       onDelete={() => handleDeleteBook(selectedBook.id)}
                       onReflow={selectedBook.chapters.some((c) => c.text.length > 200) ? () => setReflowBookId(selectedBook.id) : undefined}
+                      onUpdateBook={handleUpdateBook}
                     />
                   ) : (
                     /* 3. Plain text (TXT, older imports, PDF reflow) */
@@ -594,10 +640,11 @@ export default function App() {
                         updateNotes(selectedBook.id, () => ({ position: { chapter: i, sentence: 0 } }));
                         setPlayerStartChapter(i);
                       }}
-                      onBack={() => (reflowBookId === selectedBook.id ? setReflowBookId(null) : setSelectedBook(null))}
+                      onBack={() => (reflowBookId === selectedBook.id ? setReflowBookId(null) : closeBook())}
                       backLabel={reflowBookId === selectedBook.id ? "Pages" : "Shelf"}
                       onOpenQuiz={(ch) => setActiveQuizChapter(ch)}
                       onDelete={() => handleDeleteBook(selectedBook.id)}
+                      onUpdateBook={handleUpdateBook}
                     />
                   )}
                 </motion.div>
@@ -618,6 +665,8 @@ export default function App() {
                     onListen={handleListen}
                     onStartRoutine={handleStartRoutine}
                     onOpenNowPlaying={handleOpenNowPlaying}
+                    onUpdateBook={handleUpdateBook}
+                    onDeleteBook={handleDeleteBook}
                   />
                 </motion.div>
               )}

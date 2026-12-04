@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 import { Book, Chapter } from "../../types";
 import { Sheet, Switch } from "../habit/ui";
+import { BookDetailsSheet } from "../Shelf";
 import {
   shapeChapter, useNotes, updateNotes, useReaderSettings, setReaderSettings, HIGHLIGHT_BG, HighlightColor, Highlight,
   WORDS_PER_MINUTE, countWords,
@@ -37,13 +38,14 @@ interface ReaderProps {
   backLabel: string;
   onOpenQuiz: (ch: Chapter) => void;
   onDelete?: () => void;
+  onUpdateBook?: (book: Book) => void;
   /** Read-along mode: follow the human narration instead of free reading. */
   along?: AlongProps;
 }
 
 const fileKind = (b: Book) => (b.fileName.split(".").pop() || "").toUpperCase();
 
-export default function Reader({ book, chapterIndex, onChapter, onBack, backLabel, onOpenQuiz, onDelete, along }: ReaderProps) {
+export default function Reader({ book, chapterIndex, onChapter, onBack, backLabel, onOpenQuiz, onDelete, onUpdateBook, along }: ReaderProps) {
   const notes = useNotes(book.id);
   const st = useReaderSettings();
   const chapter = book.chapters[chapterIndex];
@@ -51,7 +53,7 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
   const scrollRef = useRef<HTMLDivElement>(null);
   const refs = useRef<Array<HTMLSpanElement | null>>([]);
   const [selected, setSelected] = useState<number | null>(null);
-  const [sheet, setSheet] = useState<null | "type" | "contents" | "search" | "note">(null);
+  const [sheet, setSheet] = useState<null | "type" | "contents" | "search" | "note" | "details">(null);
   const [tab, setTab] = useState<"chapters" | "notes" | "marks">("chapters");
   const [current, setCurrent] = useState(notes.position.chapter === chapterIndex ? notes.position.sentence : 0);
   const [query, setQuery] = useState("");
@@ -460,6 +462,7 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
               ))}
             </ul>
           )}
+          {onUpdateBook && <button onClick={() => setSheet("details")} className="btn-quiet w-full mt-5">Edit title and author</button>}
           {onDelete && (
             <button onClick={() => confirm(`Remove "${book.title}" and its notes from your shelf?`) && onDelete()} className="w-full mt-6 h-11 text-sm font-extrabold text-[#C2416A]">Remove book from shelf</button>
           )}
@@ -487,6 +490,10 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
             })}
           </ul>
         </Sheet>
+      )}
+
+      {sheet === "details" && onUpdateBook && (
+        <BookDetailsSheet book={book} onClose={() => setSheet(null)} onSave={(b) => { onUpdateBook(b); setSheet(null); }} />
       )}
 
       {sheet === "note" && selected !== null && (

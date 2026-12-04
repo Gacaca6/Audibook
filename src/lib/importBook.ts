@@ -57,6 +57,28 @@ const textOf = (x: unknown): string => {
   return String(x);
 };
 
+const JUNK_TITLE = /^(untitled|untitled document|document\d*|unknown|no title|title|book|new document|microsoft word|scan\d*|img_?\d+|\d+)$/i;
+const JUNK_AUTHOR = /^(unknown( author)?|admin(istrator)?|user|owner|author|\s*)$/i;
+
+/** A readable title from a file name: "the_great-gatsby (1).pdf" → "The great gatsby". */
+function titleFromFileName(name: string): string {
+  const base = name.replace(/\.(fb2\.zip|[a-z0-9]+)$/i, "").replace(/\s*\(\d+\)$/, "").replace(/[_]+|(?<=\w)-(?=\w)/g, " ").replace(/\s+/g, " ").trim();
+  return base ? base.charAt(0).toUpperCase() + base.slice(1) : "My book";
+}
+
+/**
+ * Many files carry junk metadata ("Untitled", "Microsoft Word - draft.docx").
+ * Keep a real title, otherwise fall back to the file name.
+ */
+export function cleanTitle(raw: string, fileName: string): string {
+  const t = (raw || "")
+    .replace(/^Microsoft (Word|PowerPoint) - /i, "")
+    .replace(/\.(docx?|pdf|epub|txt|pptx?)$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return t && !JUNK_TITLE.test(t) ? t : titleFromFileName(fileName);
+}
+
 function buildChapter(id: number, title: string, text: string): Chapter {
   return {
     id,
@@ -127,13 +149,14 @@ export async function importBookFile(file: File, onProgress: (p: ParseProgress) 
 
   if (foliate) {
     book.title = textOf(foliate.metadata?.title) || book.title;
-    const author = textOf(foliate.metadata?.author);
-    if (author) book.author = author;
+    const author = textOf(foliate.metadata?.author).trim();
+    if (author && !JUNK_AUTHOR.test(author)) book.author = author;
     const cover = await foliate.getCover?.().catch(() => null);
     if (cover && cover.size > 0) await saveCover(book.id, cover).catch(() => {});
     foliate.destroy?.();
   }
 
+  book.title = cleanTitle(book.title, file.name);
   book.format = format;
   book.hasFile = viewer;
   book.fileName = file.name;

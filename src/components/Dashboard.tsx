@@ -27,6 +27,8 @@ interface DashboardProps {
   onListen: (book: Book, chapterIndex: number) => void;
   onStartRoutine: (id: RoutineId) => void;
   onOpenNowPlaying: (bookId: string, chapterIndex: number) => void;
+  onUpdateBook: (book: Book) => void;
+  onDeleteBook: (bookId: string) => void;
 }
 
 type Tab = "discover" | "books" | "journey";
@@ -44,7 +46,7 @@ const TABS: Array<{ id: Tab; label: string; icon: typeof Compass }> = [
 /** Tabs share one frame: a fixed header, a scrolling middle, and a fixed mini player + tab bar. */
 export default function Dashboard({
   books, userProfile, initialTab, initialSearch, onOpenBook, onBookAdded, onBookFetched, onUpdateXP,
-  habitScreen, onHabitScreen, onListen, onStartRoutine, onOpenNowPlaying,
+  habitScreen, onHabitScreen, onListen, onStartRoutine, onOpenNowPlaying, onUpdateBook, onDeleteBook,
 }: DashboardProps) {
   const [activeTab, setActiveTabState] = useState<Tab>(lastTab ?? (!initialSearch && initialTab === "books" ? "books" : "discover"));
   const setActiveTab = (t: Tab) => {
@@ -87,7 +89,7 @@ export default function Dashboard({
             onOwnCopy={() => setActiveTab("books")}
           />
         ) : activeTab === "books" ? (
-          <Shelf books={books} onOpen={onOpenBook} onAdded={onBookAdded} />
+          <Shelf books={books} onOpen={onOpenBook} onAdded={onBookAdded} onUpdate={onUpdateBook} onDelete={onDeleteBook} />
         ) : (
           <Journey profile={userProfile} books={books} onOpen={onHabitScreen} />
         )}
