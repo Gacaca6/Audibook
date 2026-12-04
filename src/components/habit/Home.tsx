@@ -10,6 +10,7 @@ import type { HabitScreen } from "./Journey";
 import { Book, UserProfile } from "../../types";
 import { useHabit, setHabit, strength, todaySeconds, targetSeconds, dayKey, weekStart, RoutineId } from "../../lib/habit";
 import { setSleep } from "../../lib/sleepTimer";
+import { getNotes } from "../../lib/reader";
 
 const MOODS: Array<[string, string]> = [["Better habits", "self-help"], ["Spooky", "horror"], ["Adventure", "adventure"], ["Love stories", "romance"], ["Mysteries", "detective"], ["Short & sweet", "short stories"]];
 
@@ -102,7 +103,11 @@ export default function Home({ books, profile, online, initialSearch, swapPrompt
             <BookCover book={current} className="w-16 h-22 rounded-lg shrink-0" />
             <div className="flex-1 min-w-0">
               <p className="serif text-lg font-bold leading-snug line-clamp-1">{current.title}</p>
-              <p className="text-xs font-semibold muted line-clamp-1">Chapter {chapterIndex + 1} · {chapter.title}</p>
+              <p className="text-xs font-semibold muted line-clamp-1">
+                {current.hasFile
+                  ? `${Math.round((getNotes(current.id).fraction || 0) * 100)}% read${getNotes(current.id).cfiLabel ? ` · ${getNotes(current.id).cfiLabel}` : ""}`
+                  : `Chapter ${chapterIndex + 1} · ${chapter.title}`}
+              </p>
               <p className="text-[13px] font-extrabold mt-2 text-[var(--lamp-ink)]">{Math.min(h.promise.minutes, Math.floor(done / 60))} of {h.promise.minutes} min</p>
               <div className="h-1.5 rounded-full bg-[var(--raised)] mt-1.5"><div className="h-full rounded-full bg-[var(--lamp-strong)]" style={{ width: `${Math.min(100, (done / target) * 100)}%` }} /></div>
             </div>

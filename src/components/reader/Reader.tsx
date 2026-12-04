@@ -10,6 +10,13 @@ import {
 } from "../../lib/reader";
 import { listeningStarted, listeningStopped, noteListen, saveQuote } from "../../lib/habit";
 
+export const READER_FONTS: Record<string, string> = {
+  original: '"Literata", Georgia, serif',
+  serif: '"Literata", Georgia, serif',
+  sans: "var(--font-sans)",
+  dyslexic: '"Atkinson Hyperlegible", var(--font-sans)',
+};
+
 const COLORS: HighlightColor[] = ["yellow", "green", "blue", "pink"];
 const SIZES = [16, 17.5, 19, 21, 23.5];
 const SPACINGS: Array<[number, string]> = [[1.5, "Snug"], [1.68, "Comfy"], [1.9, "Airy"]];
@@ -264,7 +271,7 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
         <article
           aria-label="Chapter text"
           className="reader-text px-5.5 py-6"
-          style={{ fontFamily: st.font === "serif" ? "var(--font-display)" : "var(--font-sans)", fontSize: st.size, lineHeight: st.spacing, textAlign: st.justify ? "justify" : "left", hyphens: st.justify ? "auto" : "manual" }}
+          style={{ fontFamily: READER_FONTS[st.font] || READER_FONTS.original, fontSize: st.size, lineHeight: st.spacing, textAlign: st.justify ? "justify" : "left", hyphens: st.justify ? "auto" : "manual" }}
         >
           <h1 className="serif text-[1.35em] font-bold leading-tight mb-5">{chapter.title}</h1>
           {flat.length === 0 && <p className="muted">This chapter has no text.</p>}
@@ -374,9 +381,10 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
             {SPACINGS.map(([v, l]) => <button key={v} role="radio" aria-checked={st.spacing === v} onClick={() => setReaderSettings({ spacing: v })} className="chip">{l}</button>)}
           </div>
           <p className="eyebrow mt-5">Typeface</p>
-          <div className="grid grid-cols-2 gap-2 mt-2">
-            <button role="radio" aria-checked={st.font === "serif"} onClick={() => setReaderSettings({ font: "serif" })} className="chip serif">Book serif</button>
-            <button role="radio" aria-checked={st.font === "sans"} onClick={() => setReaderSettings({ font: "sans" })} className="chip">Clean sans</button>
+          <div className="grid grid-cols-3 gap-2 mt-2">
+            <button role="radio" aria-checked={st.font === "original" || st.font === "serif"} onClick={() => setReaderSettings({ font: "original" })} className="chip" style={{ fontFamily: READER_FONTS.original }}>Literata</button>
+            <button role="radio" aria-checked={st.font === "sans"} onClick={() => setReaderSettings({ font: "sans" })} className="chip">Sans</button>
+            <button role="radio" aria-checked={st.font === "dyslexic"} onClick={() => setReaderSettings({ font: "dyslexic" })} className="chip" style={{ fontFamily: READER_FONTS.dyslexic }}>Easy read</button>
           </div>
           <p className="eyebrow mt-5">Page</p>
           <div className="grid grid-cols-4 gap-2 mt-2">

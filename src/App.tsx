@@ -9,7 +9,8 @@ import UpdatePrompt from "./components/UpdatePrompt";
 import { motion, AnimatePresence } from "motion/react";
 import * as db from "./lib/db";
 import { audioPlayer } from "./lib/audioPlayer";
-import { parseBookFile } from "./lib/parseBook";
+import { importBookFile, VIEWER_FORMATS, warmReaderCache } from "./lib/importBook";
+import BookViewer from "./components/reader/BookViewer";
 import { listenForIncomingFiles, readShortcutTab, readProtocolQuery } from "./lib/fileIntake";
 import { registerPeriodicRefresh, onQueuedDownloadFinished } from "./lib/backgroundSync";
 import { sampleBook } from "./data/sampleBook";
@@ -82,6 +83,8 @@ export default function App() {
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [playerStartChapter, setPlayerStartChapter] = useState(0);
   const [playerView, setPlayerView] = useState<PlayerView>("player");
+  // A PDF the reader switched to plain-text reflow (instead of original pages)
+  const [reflowBookId, setReflowBookId] = useState<string | null>(null);
   const [activeQuizChapter, setActiveQuizChapter] = useState<Chapter | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   // Name of a book arriving from the OS (share sheet / "Open with"), if any
@@ -164,6 +167,7 @@ export default function App() {
       }
       stored.sort((a, b) => (a.uploadDate < b.uploadDate ? 1 : -1));
       setBooks(stored);
+      warmReaderCache(stored.some((b) => b.format === "pdf"));
     } catch (err) {
       console.error("Failed to load books from storage:", err);
     } finally {
@@ -435,8 +439,7 @@ export default function App() {
       setSelectedBook(null);
       setImportingFile(file.name);
       try {
-        const book = await parseBookFile(file, () => {});
-        await db.saveBook(book);
+        const book = await importBookFile(file);
         await fetchBooks();
         handleUpdateXPRef.current(25, "add-book");
         setToastText(`"${book.title}" was added to your shelf! 📚`);
@@ -571,8 +574,18 @@ export default function App() {
                       onUpdateBook={handleUpdateBook}
                       onDelete={() => handleDeleteBook(selectedBook.id)}
                     />
+                  ) : selectedBook.hasFile && VIEWER_FORMATS.includes(selectedBook.format || "") && reflowBookId !== selectedBook.id ? (
+                    /* 2. YOUR OWN BOOK, exactly as published: EPUB, MOBI, AZW3, FB2, CBZ, PDF */
+                    <BookViewer
+                      key={selectedBook.id}
+                      book={selectedBook}
+                      onBack={() => setSelectedBook(null)}
+                      onOpenQuiz={(ch) => setActiveQuizChapter(ch)}
+                      onDelete={() => handleDeleteBook(selectedBook.id)}
+                      onReflow={selectedBook.chapters.some((c) => c.text.length > 200) ? () => setReflowBookId(selectedBook.id) : undefined}
+                    />
                   ) : (
-                    /* 2. YOUR OWN BOOK: the reader */
+                    /* 3. Plain text (TXT, older imports, PDF reflow) */
                     <Reader
                       key={selectedBook.id}
                       book={selectedBook}
@@ -581,8 +594,8 @@ export default function App() {
                         updateNotes(selectedBook.id, () => ({ position: { chapter: i, sentence: 0 } }));
                         setPlayerStartChapter(i);
                       }}
-                      onBack={() => setSelectedBook(null)}
-                      backLabel="Shelf"
+                      onBack={() => (reflowBookId === selectedBook.id ? setReflowBookId(null) : setSelectedBook(null))}
+                      backLabel={reflowBookId === selectedBook.id ? "Pages" : "Shelf"}
                       onOpenQuiz={(ch) => setActiveQuizChapter(ch)}
                       onDelete={() => handleDeleteBook(selectedBook.id)}
                     />

@@ -37,6 +37,10 @@ export interface Book {
   coverUrl?: string;
   description?: string;
   runtime?: string; // e.g. "10:23:00" for real audiobooks
+  /** Lowercase file extension of a book the reader brought ("epub", "mobi", "pdf"…). */
+  format?: string;
+  /** The original file is stored on the device and opens in the full book viewer. */
+  hasFile?: boolean;
 }
 
 export interface Achievement {

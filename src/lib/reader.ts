@@ -7,6 +7,14 @@ import { useSyncExternalStore } from "react";
 // localStorage on the device.
 
 export type HighlightColor = "yellow" | "green" | "blue" | "pink";
+/** Solid inks for highlights drawn inside the book viewer (blended at 30%). */
+export const HIGHLIGHT_INK: Record<HighlightColor, string> = {
+  yellow: "#FFC400",
+  green: "#2FB868",
+  blue: "#3B8BEB",
+  pink: "#EC5A9A",
+};
+
 export const HIGHLIGHT_BG: Record<HighlightColor, string> = {
   yellow: "var(--hl-yellow)",
   green: "var(--hl-green)",
@@ -32,24 +40,51 @@ export interface Bookmark {
   createdAt: string;
 }
 
+/** A highlight in the full book viewer, anchored by an EPUB CFI. */
+export interface CfiHighlight {
+  id: string;
+  cfi: string;
+  color: HighlightColor;
+  note: string;
+  text: string;
+  label: string; // chapter name from the table of contents
+  createdAt: string;
+}
+
+export interface CfiBookmark {
+  id: string;
+  cfi: string;
+  label: string;
+  fraction: number;
+  createdAt: string;
+}
+
 export interface BookNotes {
   position: { chapter: number; sentence: number };
   highlights: Highlight[];
   bookmarks: Bookmark[];
   finished?: boolean;
+  // Full book viewer (EPUB, MOBI, PDF…): exact location and annotations
+  cfi?: string;
+  fraction?: number;
+  cfiLabel?: string; // chapter name at the saved position
+  cfiHighlights?: CfiHighlight[];
+  cfiBookmarks?: CfiBookmark[];
 }
 
 export interface ReaderSettings {
   size: number; // px
   spacing: number; // line-height
-  font: "serif" | "sans";
+  font: "original" | "serif" | "sans" | "dyslexic";
   tint: "auto" | "paper" | "sepia" | "night";
   justify: boolean;
+  flow: "paginated" | "scrolled";
+  margin: number; // side margin in %, full book viewer
 }
 
 const SETTINGS_KEY = "aubi_reader_settings";
 const notesKey = (bookId: string) => `aubi_notes_${bookId}`;
-const DEFAULT_SETTINGS: ReaderSettings = { size: 19, spacing: 1.68, font: "serif", tint: "auto", justify: false };
+const DEFAULT_SETTINGS: ReaderSettings = { size: 19, spacing: 1.6, font: "original", tint: "auto", justify: false, flow: "paginated", margin: 6 };
 
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());

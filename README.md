@@ -48,4 +48,10 @@ Outputs a fully static site to `dist/` — host it on GitHub Pages, Netlify, Clo
 
 ## Tech Stack
 
-React 19 · Vite · Tailwind CSS 4 · Web Speech API · pdf.js · JSZip · IndexedDB · Service Worker
+React 19 · Vite · Tailwind CSS 4 · foliate-js · pdf.js · JSZip · IndexedDB · Service Worker
+
+## Credits
+
+- [foliate-js](https://github.com/johnfactotum/foliate-js) (MIT) renders EPUB, MOBI, AZW3, FB2, CBZ and PDF. It is vendored unmodified in `public/foliate/` (see `VENDORED.txt` there) together with the copy of pdf.js it ships.
+- [Literata](https://github.com/googlefonts/literata) and [Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont/) fonts, SIL Open Font Licence (`public/fonts/`).
+- Word definitions from the [Free Dictionary API](https://dictionaryapi.dev/) and Wikipedia, cached on the device.

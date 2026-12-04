@@ -6,8 +6,7 @@ import { useAudioPlayer } from "../lib/audioPlayer";
 import { useHabit } from "../lib/habit";
 import { getNotes } from "../lib/reader";
 import { getStorageInfo, StorageInfo } from "../lib/storage";
-import { parseBookFile } from "../lib/parseBook";
-import { saveBook } from "../lib/db";
+import { importBookFile, ACCEPT_ATTR } from "../lib/importBook";
 
 // The shelf from the design: real-looking spines on wooden planks. Colour,
 // width and height come from the title so each book keeps its look; a small
@@ -27,6 +26,9 @@ const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >
 type Status = "playing" | "offline" | "done" | "yours" | "";
 type Filter = "all" | "listening" | "offline" | "finished";
 const ROW_WIDTH = 318;
+// iOS greys out files whose type it doesn't know (.mobi, .azw3, .fb2), so on
+// iPhone/iPad the picker allows any file and the importer checks the format.
+const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 interface ShelfProps {
   books: Book[];
@@ -55,7 +57,7 @@ export default function Shelf({ books, onOpen, onAdded }: ShelfProps) {
     return "";
   };
   const inProgress = (b: Book) =>
-    player.nowPlaying?.book.id === b.id || habit.lastListen?.bookId === b.id || getNotes(b.id).position.chapter > 0 || getNotes(b.id).position.sentence > 0;
+    player.nowPlaying?.book.id === b.id || habit.lastListen?.bookId === b.id || getNotes(b.id).position.chapter > 0 || getNotes(b.id).position.sentence > 0 || (getNotes(b.id).fraction || 0) > 0.01;
   const matches = (b: Book, s: Status) =>
     filter === "all" ||
     (filter === "listening" && inProgress(b) && s !== "done") ||
@@ -99,12 +101,10 @@ export default function Shelf({ books, onOpen, onAdded }: ShelfProps) {
   const choose = () => fileRef.current?.click();
   const onFile = async (file?: File) => {
     if (!file) return;
-    if (!/\.(epub|pdf|txt)$/i.test(file.name)) return setError("Audibook opens EPUB, PDF and TXT files.");
     setError(null);
     setBusy({ name: file.name, percent: 0 });
     try {
-      const book = await parseBookFile(file, (p) => setBusy({ name: file.name, percent: p.percent }));
-      await saveBook(book);
+      const book = await importBookFile(file, (p) => setBusy({ name: file.name, percent: p.percent }));
       onAdded(book);
     } catch (err: any) {
       setError(err?.message || "That file couldn't be opened.");
@@ -176,13 +176,13 @@ export default function Shelf({ books, onOpen, onAdded }: ShelfProps) {
           <div className="flex-1 min-w-0">
             <h2 className="serif text-lg font-semibold">Bring your own book</h2>
             <p className="text-[13px] leading-snug muted mt-1">
-              {busy ? `Opening ${busy.name}… ${busy.percent}%` : "EPUB, PDF or TXT. It never leaves your phone — read it with highlights, notes and bookmarks."}
+              {busy ? `Opening ${busy.name}… ${busy.percent}%` : "EPUB, MOBI, AZW3, FB2, PDF, comics or TXT. Kept on your phone, shown exactly as published, with highlights, notes and a dictionary."}
             </p>
           </div>
           <button onClick={choose} disabled={!!busy} className="h-11.5 px-4 rounded-2xl bg-[var(--raised)] font-extrabold text-sm flex items-center gap-2 shrink-0">
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />} Choose
           </button>
-          <input ref={fileRef} type="file" accept=".epub,.pdf,.txt,application/epub+zip,application/pdf,text/plain" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
+          <input ref={fileRef} type="file" accept={IS_IOS ? undefined : ACCEPT_ATTR} className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
         </section>
         {error && <p role="alert" className="text-[13px] font-bold text-[#C2416A] mt-2 px-1">{error}</p>}
 

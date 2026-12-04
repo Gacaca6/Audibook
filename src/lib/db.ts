@@ -156,3 +156,23 @@ export async function getCover(bookId: string): Promise<Blob | null> {
     req.onerror = () => reject(req.error);
   });
 }
+
+// The original book file (EPUB, MOBI, PDF…) lives in the same blob store under
+// `${bookId}:file`, so the reader can render it exactly as published and the
+// deleteBook prefix range removes it with the book. Stored as a File so the
+// name (which some formats are detected by) survives.
+export async function saveBookFile(bookId: string, file: File): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction("audio", "readwrite");
+  tx.objectStore("audio").put(file, `${bookId}:file`);
+  await txDone(tx);
+}
+
+export async function getBookFile(bookId: string): Promise<File | null> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction("audio", "readonly").objectStore("audio").get(`${bookId}:file`);
+    req.onsuccess = () => resolve((req.result as File) ?? null);
+    req.onerror = () => reject(req.error);
+  });
+}

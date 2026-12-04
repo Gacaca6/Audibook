@@ -6,11 +6,20 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["window-controls-overlay", "tabbed", "standalone", "minimal-ui"],
+  "display_override": [
+    "window-controls-overlay",
+    "tabbed",
+    "standalone",
+    "minimal-ui"
+  ],
   "edge_side_panel": {
     "preferred_width": 412
   },
-  "scope_extensions": [{ "origin": "https://audibook-beta.vercel.app" }],
+  "scope_extensions": [
+    {
+      "origin": "https://audibook-beta.vercel.app"
+    }
+  ],
   "related_applications": [
     {
       "platform": "play",
@@ -23,7 +32,11 @@
   "orientation": "portrait",
   "lang": "en",
   "dir": "ltr",
-  "categories": ["education", "entertainment", "books"],
+  "categories": [
+    "education",
+    "entertainment",
+    "books"
+  ],
   "launch_handler": {
     "client_mode": "navigate-existing"
   },
@@ -145,9 +158,21 @@
           "name": "book",
           "accept": [
             "application/epub+zip",
+            "application/x-mobipocket-ebook",
+            "application/vnd.amazon.ebook",
+            "application/x-fictionbook+xml",
+            "application/x-zip-compressed-fb2",
+            "application/vnd.comicbook+zip",
             "application/pdf",
             "text/plain",
             ".epub",
+            ".mobi",
+            ".prc",
+            ".azw3",
+            ".azw",
+            ".fb2",
+            ".fbz",
+            ".cbz",
             ".pdf",
             ".txt"
           ]
@@ -160,9 +185,32 @@
       "action": "./",
       "launch_type": "single-client",
       "accept": {
-        "application/epub+zip": [".epub"],
-        "application/pdf": [".pdf"],
-        "text/plain": [".txt"]
+        "application/epub+zip": [
+          ".epub"
+        ],
+        "application/x-mobipocket-ebook": [
+          ".mobi",
+          ".prc"
+        ],
+        "application/vnd.amazon.ebook": [
+          ".azw3",
+          ".azw"
+        ],
+        "application/x-fictionbook+xml": [
+          ".fb2"
+        ],
+        "application/x-zip-compressed-fb2": [
+          ".fbz"
+        ],
+        "application/vnd.comicbook+zip": [
+          ".cbz"
+        ],
+        "application/pdf": [
+          ".pdf"
+        ],
+        "text/plain": [
+          ".txt"
+        ]
       },
       "icons": [
         {

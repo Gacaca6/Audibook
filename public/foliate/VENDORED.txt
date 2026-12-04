@@ -1,0 +1,4 @@
+foliate-js vendored from https://github.com/johnfactotum/foliate-js
+commit 78914ae (2026-05-01), MIT licence (see LICENSE).
+Served as static ES modules: they load format modules and pdf.js by relative path.
+Do not edit in place; re-vendor from upstream instead.

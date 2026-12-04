@@ -31,6 +31,10 @@ interface DashboardProps {
 
 type Tab = "discover" | "books" | "journey";
 
+// The tab bar unmounts while a book is open; remember where the reader was so
+// "back" returns to the same tab (Shelf after reading, not Discover).
+let lastTab: Tab | null = null;
+
 const TABS: Array<{ id: Tab; label: string; icon: typeof Compass }> = [
   { id: "discover", label: "Discover", icon: Compass },
   { id: "books", label: "Shelf", icon: Library },
@@ -42,7 +46,11 @@ export default function Dashboard({
   books, userProfile, initialTab, initialSearch, onOpenBook, onBookAdded, onBookFetched, onUpdateXP,
   habitScreen, onHabitScreen, onListen, onStartRoutine, onOpenNowPlaying,
 }: DashboardProps) {
-  const [activeTab, setActiveTab] = useState<Tab>(!initialSearch && initialTab === "books" ? "books" : "discover");
+  const [activeTab, setActiveTabState] = useState<Tab>(lastTab ?? (!initialSearch && initialTab === "books" ? "books" : "discover"));
+  const setActiveTab = (t: Tab) => {
+    lastTab = t;
+    setActiveTabState(t);
+  };
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
   useEffect(() => {
