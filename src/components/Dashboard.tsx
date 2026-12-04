@@ -9,6 +9,7 @@ import ReadingPromise from "./habit/ReadingPromise";
 import Routines from "./habit/Routines";
 import SwapScroll from "./habit/SwapScroll";
 import Quotes from "./habit/Quotes";
+import Words from "./habit/Words";
 import { RoutineId, getHabit } from "../lib/habit";
 
 interface DashboardProps {
@@ -116,6 +117,7 @@ export default function Dashboard({
       {habitScreen === "promise" && <ReadingPromise onBack={() => onHabitScreen(null)} />}
       {habitScreen === "routines" && <Routines onBack={() => onHabitScreen(null)} />}
       {habitScreen === "swap" && <SwapScroll onBack={() => onHabitScreen(null)} bookTitle={books.find((b) => b.id === getHabit().lastListen?.bookId)?.title} />}
+      {habitScreen === "words" && <Words onBack={() => onHabitScreen(null)} />}
       {habitScreen === "quotes" && (
         <Quotes
           onBack={() => onHabitScreen(null)}

@@ -147,3 +147,10 @@ body { background: var(--ground); color: var(--ink); }
 @font-face { font-family: "Atkinson Hyperlegible"; src: url("/fonts/atkinson-hyperlegible-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Atkinson Hyperlegible"; src: url("/fonts/atkinson-hyperlegible-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 foliate-view { display: block; width: 100%; height: 100%; }
+
+/* ---- Keep the app still: no sideways drift, no whole-page rubber-band ----
+   Only the inner scroll areas move; the shell is pinned to the screen. */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body { position: fixed; inset: 0; width: 100%; touch-action: pan-x pan-y; }
+#root { overflow: hidden; }
+.overflow-y-auto { overscroll-behavior-y: contain; overflow-x: hidden; -webkit-overflow-scrolling: touch; }

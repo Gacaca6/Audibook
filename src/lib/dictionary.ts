@@ -17,7 +17,15 @@ export interface SavedWord {
   bookTitle: string;
   sentence: string;
   savedAt: string;
+  // Flashcard schedule (Leitner boxes): 0 = new or missed, 5 = well known
+  box?: number;
+  due?: string;
 }
+
+/** Days until a word comes back, by box. */
+const INTERVALS = [0, 1, 3, 7, 16, 35];
+
+import { fetchWithTimeout } from "./translate";
 
 const CACHE_KEY = "aubi_dict_cache_v1";
 const WORDS_KEY = "aubi_saved_words_v1";
@@ -55,7 +63,7 @@ export async function define(term: string): Promise<Definition | null> {
   let result: Definition | null = null;
   if (!term.includes(" ")) {
     try {
-      const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(key)}`);
+      const res = await fetchWithTimeout(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(key)}`);
       if (res.ok) {
         const data = await res.json();
         const entry = Array.isArray(data) ? data[0] : null;
@@ -76,7 +84,7 @@ export async function define(term: string): Promise<Definition | null> {
   }
   if (!result) {
     try {
-      const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(term)}`);
+      const res = await fetchWithTimeout(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(term)}`);
       if (res.ok) {
         const data = await res.json();
         if (data.extract && data.type !== "disambiguation") {
@@ -112,3 +120,26 @@ export function saveWord(w: SavedWord): void {
 export function isWordSaved(word: string): boolean {
   return getSavedWords().some((x) => x.word.toLowerCase() === word.toLowerCase());
 }
+
+export function removeWord(word: string): void {
+  writeJSON(WORDS_KEY, getSavedWords().filter((x) => x.word.toLowerCase() !== word.toLowerCase()));
+}
+
+/** Words whose review day has come (new words are due straight away). */
+export function dueWords(now = new Date()): SavedWord[] {
+  return getSavedWords().filter((w) => !w.due || new Date(w.due) <= now);
+}
+
+/** Record a flashcard answer and schedule the next review. */
+export function reviewWord(word: string, knewIt: boolean): void {
+  const list = getSavedWords().map((w) => {
+    if (w.word.toLowerCase() !== word.toLowerCase()) return w;
+    const box = knewIt ? Math.min(5, (w.box ?? 0) + 1) : 0;
+    const due = new Date();
+    due.setDate(due.getDate() + (knewIt ? INTERVALS[box] : 0));
+    if (!knewIt) due.setMinutes(due.getMinutes() + 10);
+    return { ...w, box, due: due.toISOString() };
+  });
+  writeJSON(WORDS_KEY, list);
+}
+

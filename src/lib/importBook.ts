@@ -71,12 +71,23 @@ function titleFromFileName(name: string): string {
  * Keep a real title, otherwise fall back to the file name.
  */
 export function cleanTitle(raw: string, fileName: string): string {
-  const t = (raw || "")
+  // "I-Saw-Hell-Then-God" / "my_great_book" → spaced words
+  const spaced = /\s/.test(raw || "") ? raw : (raw || "").replace(/[_]+|(?<=\p{L})-(?=\p{L})/gu, " ");
+  const t = (spaced || "")
     .replace(/^Microsoft (Word|PowerPoint) - /i, "")
     .replace(/\.(docx?|pdf|epub|txt|pptx?)$/i, "")
     .replace(/\s+/g, " ")
     .trim();
   return t && !JUNK_TITLE.test(t) ? t : titleFromFileName(fileName);
+}
+
+/** "ABUIABA9GAAgzcqu", "IMG_2041", "8f3c2a91" — a name only a machine would give. */
+export function looksMachineMade(title: string): boolean {
+  const t = title.trim();
+  if (/\s/.test(t) || t.length < 8) return /^(img|scan|doc|file)[_ -]?\d+$/i.test(t);
+  const digits = (t.match(/\d/g) || []).length;
+  const caseSwaps = (t.match(/[a-z][A-Z]|[A-Z][a-z]/g) || []).length;
+  return /^[A-Za-z0-9]+$/.test(t) && (digits >= 2 || caseSwaps >= 3);
 }
 
 function buildChapter(id: number, title: string, text: string): Chapter {

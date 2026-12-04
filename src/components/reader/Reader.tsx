@@ -5,6 +5,24 @@ import {
 import { Book, Chapter } from "../../types";
 import { Sheet, Switch } from "../habit/ui";
 import { BookDetailsSheet } from "../Shelf";
+import { FocusRuler } from "./readerExtras";
+
+/** "Reading" → <b>Rea</b>ding: bold word-starts to guide the eye. */
+function bionic(text: string) {
+  return text.split(/(\s+)/).map((w, i) => {
+    const m = w.match(/^([^\p{L}]*)(\p{L}[\p{L}\p{M}'’]*)(.*)$/u);
+    if (!m || m[2].length < 2) return w;
+    const head = m[2].length <= 3 ? 1 : Math.ceil(m[2].length * 0.45);
+    return (
+      <span key={i}>
+        {m[1]}
+        <b className="font-bold">{m[2].slice(0, head)}</b>
+        <span className="opacity-75">{m[2].slice(head)}</span>
+        {m[3]}
+      </span>
+    );
+  });
+}
 import {
   shapeChapter, useNotes, updateNotes, useReaderSettings, setReaderSettings, HIGHLIGHT_BG, HighlightColor, Highlight,
   WORDS_PER_MINUTE, countWords,
@@ -256,7 +274,7 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
         <button onClick={onBack} className="flex items-center gap-1 h-11 pr-2 font-bold text-[15px] shrink-0">
           <ChevronLeft className="w-5 h-5" /> {backLabel}
         </button>
-        <div className="min-w-0 text-center">
+        <div className="min-w-0 text-center" onClick={() => onUpdateBook && setSheet("details")} role={onUpdateBook ? "button" : undefined} tabIndex={onUpdateBook ? 0 : undefined} aria-label={onUpdateBook ? `${book.title} — edit title and author` : undefined}>
           <p className="serif italic font-semibold text-[15px] truncate">{book.title}</p>
           <p className="text-[11px] font-extrabold tracking-wider uppercase text-[var(--ink3)] truncate">
             Chapter {chapterIndex + 1} · {along ? "read along" : `your ${fileKind(book) || "book"}`}
@@ -269,7 +287,9 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
         <div className="h-full rounded-full bg-[var(--lamp-strong)]" style={{ width: `${Math.min(100, progress)}%` }} />
       </div>
 
-      <div ref={scrollRef} onScroll={onScroll} className={`flex-1 min-h-0 overflow-y-auto mx-4 mt-4 rounded-[26px] border border-[var(--line)] bg-[var(--page)] text-[var(--page-ink)] ${tintClass}`}>
+      <div className="relative flex-1 min-h-0 mx-4 mt-4">
+      {st.ruler && !along && <FocusRuler lineHeight={st.size * st.spacing} dim={st.tint === "night" ? "rgba(0,0,0,0.55)" : "rgba(31,26,21,0.22)"} />}
+      <div ref={scrollRef} onScroll={onScroll} className={`h-full overflow-y-auto rounded-[26px] border border-[var(--line)] bg-[var(--page)] text-[var(--page-ink)] ${tintClass}`}>
         <article
           aria-label="Chapter text"
           className="reader-text px-5.5 py-6"
@@ -307,7 +327,7 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
                           textUnderlineOffset: 5,
                         }}
                       >
-                        {s}
+                        {st.bionic && !along ? bionic(s) : s}
                       </span>{" "}
                     </span>
                   );
@@ -326,6 +346,7 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
             </div>
           )}
         </article>
+      </div>
       </div>
 
       {/* Selection actions */}
@@ -387,6 +408,17 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
             <button role="radio" aria-checked={st.font === "original" || st.font === "serif"} onClick={() => setReaderSettings({ font: "original" })} className="chip" style={{ fontFamily: READER_FONTS.original }}>Literata</button>
             <button role="radio" aria-checked={st.font === "sans"} onClick={() => setReaderSettings({ font: "sans" })} className="chip">Sans</button>
             <button role="radio" aria-checked={st.font === "dyslexic"} onClick={() => setReaderSettings({ font: "dyslexic" })} className="chip" style={{ fontFamily: READER_FONTS.dyslexic }}>Easy read</button>
+          </div>
+          <p className="eyebrow mt-5">Reading comfort</p>
+          <div className="mt-1 divide-y divide-[var(--line)]">
+            <div className="flex items-center justify-between gap-3 py-3">
+              <span className="min-w-0"><span className="block text-[15px] font-extrabold">Focus ruler</span><span className="block text-xs muted">A clear band to read through; drag it down the page.</span></span>
+              <Switch on={st.ruler} onChange={(v) => setReaderSettings({ ruler: v })} label="Focus ruler" />
+            </div>
+            <div className="flex items-center justify-between gap-3 py-3">
+              <span className="min-w-0"><span className="block text-[15px] font-extrabold">Bold word-starts</span><span className="block text-xs muted">Guides the eye along each line.</span></span>
+              <Switch on={st.bionic} onChange={(v) => setReaderSettings({ bionic: v })} label="Bold word-starts" />
+            </div>
           </div>
           <p className="eyebrow mt-5">Page</p>
           <div className="grid grid-cols-4 gap-2 mt-2">

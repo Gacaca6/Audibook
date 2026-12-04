@@ -8,7 +8,9 @@ import { useAudioPlayer } from "../lib/audioPlayer";
 import { useHabit } from "../lib/habit";
 import { getNotes } from "../lib/reader";
 import { getStorageInfo, StorageInfo } from "../lib/storage";
-import { importBookFile, ACCEPT_ATTR } from "../lib/importBook";
+import { importBookFile, ACCEPT_ATTR, looksMachineMade } from "../lib/importBook";
+import { createBackup, deliverBackup, restoreBackup, formatBytes } from "../lib/backup";
+import { Archive, RotateCw } from "lucide-react";
 
 // The shelf from the design — real-looking spines on wooden planks — plus a
 // cover grid and a list for big libraries, search, sorting, and a details
@@ -52,6 +54,45 @@ function progressOf(b: Book): number {
   return 0;
 }
 
+/** Press-and-hold (or right-click) opens a book's details; a normal tap still opens the book. */
+function useLongPress(onLong: (b: Book) => void) {
+  const timer = useRef<number | undefined>(undefined);
+  const start = useRef({ x: 0, y: 0 });
+  const fired = useRef(false);
+  return (b: Book) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      fired.current = false;
+      start.current = { x: e.clientX, y: e.clientY };
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => {
+        fired.current = true;
+        navigator.vibrate?.(15);
+        onLong(b);
+      }, 480);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (Math.abs(e.clientX - start.current.x) + Math.abs(e.clientY - start.current.y) > 10) window.clearTimeout(timer.current);
+    },
+    onPointerUp: () => window.clearTimeout(timer.current),
+    onPointerCancel: () => window.clearTimeout(timer.current),
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+      window.clearTimeout(timer.current);
+      if (!fired.current) onLong(b);
+      fired.current = true;
+    },
+    /** Swallow the click that ends a long press. */
+    guard: (open: () => void) => () => {
+      if (fired.current) {
+        fired.current = false;
+        return;
+      }
+      open();
+    },
+    style: { WebkitTouchCallout: "none" } as React.CSSProperties,
+  });
+}
+
 interface ShelfProps {
   books: Book[];
   onOpen: (book: Book) => void;
@@ -71,7 +112,35 @@ export default function Shelf({ books, onOpen, onAdded, onUpdate, onDelete }: Sh
   const [busy, setBusy] = useState<{ name: string; percent: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [details, setDetails] = useState<Book | null>(null);
+  const [namePrompt, setNamePrompt] = useState(false);
+  const press = useLongPress((b) => { setNamePrompt(false); setDetails(b); });
   const fileRef = useRef<HTMLInputElement>(null);
+  const restoreRef = useRef<HTMLInputElement>(null);
+  const [backup, setBackup] = useState<{ busy: boolean; pct: number; note: string }>({ busy: false, pct: 0, note: "" });
+
+  const saveBackup = async () => {
+    setBackup({ busy: true, pct: 0, note: "" });
+    try {
+      const { file, summary } = await createBackup((pct) => setBackup((b) => ({ ...b, pct })));
+      await deliverBackup(file).catch(() => {});
+      setBackup({ busy: false, pct: 100, note: `Backup made: ${summary.books} books, ${formatBytes(summary.bytes)}. Keep it in Files or iCloud Drive.` });
+    } catch (e) {
+      setBackup({ busy: false, pct: 0, note: e instanceof Error ? e.message : "The backup couldn't be made." });
+    }
+  };
+  const restore = async (file?: File) => {
+    if (!file) return;
+    setBackup({ busy: true, pct: 0, note: "" });
+    try {
+      const n = await restoreBackup(file, (pct) => setBackup((b) => ({ ...b, pct })));
+      setBackup({ busy: false, pct: 100, note: `${n} books restored. Reopening…` });
+      setTimeout(() => location.reload(), 900);
+    } catch (e) {
+      setBackup({ busy: false, pct: 0, note: e instanceof Error ? e.message : "That backup couldn't be restored." });
+    } finally {
+      if (restoreRef.current) restoreRef.current.value = "";
+    }
+  };
 
   useEffect(() => {
     getStorageInfo().then(setStorage);
@@ -127,6 +196,11 @@ export default function Shelf({ books, onOpen, onAdded, onUpdate, onDelete }: Sh
     try {
       const book = await importBookFile(file, (p) => setBusy({ name: file.name, percent: p.percent }));
       onAdded(book);
+      // A name like "ABUIABA9GAAgzcqu" helps nobody: ask for a real one now
+      if (looksMachineMade(book.title)) {
+        setNamePrompt(true);
+        setDetails(book);
+      }
     } catch (err: any) {
       setError(err?.message || "That file couldn't be opened.");
     } finally {
@@ -193,18 +267,18 @@ export default function Shelf({ books, onOpen, onAdded, onUpdate, onDelete }: Sh
             ))}
           </div>
         </div>
-        <div className="flex items-center justify-between gap-2 mt-3 px-1">
-          <div role="radiogroup" aria-label="View" className="flex gap-1 p-1 rounded-2xl bg-[var(--raised)]">
+        <div className="flex items-center justify-between gap-2 mt-3 px-1 min-w-0">
+          <div role="radiogroup" aria-label="View" className="flex gap-1 p-1 rounded-2xl bg-[var(--raised)] shrink-0">
             {([["shelf", Library, "Shelf"], ["covers", LayoutGrid, "Covers"], ["list", ListIcon, "List"]] as const).map(([id, Icon, l]) => (
               <button key={id} role="radio" aria-checked={prefs.view === id} aria-label={`${l} view`} onClick={() => setPref({ view: id })}
                 className={`h-9 px-3 rounded-xl flex items-center gap-1.5 text-[13px] font-extrabold ${prefs.view === id ? "bg-[var(--surface)] shadow text-[var(--ink)]" : "muted"}`}>
-                <Icon className="w-4 h-4" /> <span className="hidden min-[380px]:inline">{l}</span>
+                <Icon className="w-4 h-4" /> <span className="hidden min-[440px]:inline">{l}</span>
               </button>
             ))}
           </div>
-          <label className="flex items-center gap-1.5 text-[13px] font-bold muted">
-            Sort
-            <select value={prefs.sort} onChange={(e) => setPref({ sort: e.target.value as Sort })} id="shelf-sort"
+          <label className="flex items-center gap-1.5 text-[13px] font-bold muted min-w-0">
+            <span className="hidden min-[440px]:inline">Sort</span>
+            <select aria-label="Sort books" value={prefs.sort} onChange={(e) => setPref({ sort: e.target.value as Sort })} id="shelf-sort"
               className="h-9 px-2 rounded-xl bg-[var(--surface)] border border-[var(--line)] text-[var(--ink)] font-extrabold text-[13px]">
               <option value="recent">Recent</option>
               <option value="title">Title</option>
@@ -222,10 +296,9 @@ export default function Shelf({ books, onOpen, onAdded, onUpdate, onDelete }: Sh
               <div key={ri} className={ri ? "mt-5.5" : ""}>
                 <div className="flex items-end gap-1 h-[186px]">
                   {row.map((s) => (
-                    <button key={s.book.id} onClick={() => onOpen(s.book)} aria-label={`${s.book.title} by ${s.book.author}${label(s.status)}`}
-                      onContextMenu={(e) => { e.preventDefault(); setDetails(s.book); }}
-                      className="shrink-0 flex flex-col items-center justify-between overflow-hidden rounded-[3px_3px_2px_2px] pt-2.5 pb-2 transition-opacity active:-translate-y-1"
-                      style={{ width: s.w, height: s.h, background: s.bg, color: s.ink, opacity: s.dim ? 0.2 : 1, boxShadow: "inset -4px 0 0 rgba(0,0,0,0.22), inset 2px 0 0 rgba(255,255,255,0.08)" }}>
+                    <button key={s.book.id} {...(({ guard, style, ...h }) => h)(press(s.book))} onClick={press(s.book).guard(() => onOpen(s.book))} aria-label={`${s.book.title} by ${s.book.author}${label(s.status)}`}
+                      className="shrink-0 flex flex-col items-center justify-between overflow-hidden rounded-[3px_3px_2px_2px] pt-2.5 pb-2 transition-opacity active:-translate-y-1 select-none"
+                      style={{ ...press(s.book).style, width: s.w, height: s.h, background: s.bg, color: s.ink, opacity: s.dim ? 0.2 : 1, boxShadow: "inset -4px 0 0 rgba(0,0,0,0.22), inset 2px 0 0 rgba(255,255,255,0.08)" }}>
                       <span aria-hidden="true" className="w-[68%] h-[5px] border-y" style={{ borderColor: s.foil }} />
                       <span className="serif italic font-semibold leading-none whitespace-nowrap overflow-hidden" style={{ writingMode: "vertical-rl", fontSize: s.fs, maxHeight: s.h - 44 }}>{s.title}</span>
                       <span aria-hidden="true" className="h-3.5 flex items-center justify-center" style={{ color: s.foil }}>{mark(s.status)}</span>
@@ -243,7 +316,7 @@ export default function Shelf({ books, onOpen, onAdded, onUpdate, onDelete }: Sh
                 {plank}
               </div>
             ))}
-            <p className="text-xs font-bold muted mt-4">Switch to List to rename or remove a book.</p>
+            <p className="text-xs font-bold muted mt-4">Press and hold a book to rename or remove it.</p>
           </section>
         )}
 
@@ -253,7 +326,7 @@ export default function Shelf({ books, onOpen, onAdded, onUpdate, onDelete }: Sh
               const s = statusOf(b);
               return (
                 <li key={b.id} className="min-w-0">
-                  <button onClick={() => onOpen(b)} onContextMenu={(e) => { e.preventDefault(); setDetails(b); }} className="w-full text-left" aria-label={`${b.title} by ${b.author}${label(s)}`}>
+                  <button {...(({ guard, style, ...h }) => h)(press(b))} style={press(b).style} onClick={press(b).guard(() => onOpen(b))} className="w-full text-left select-none" aria-label={`${b.title} by ${b.author}${label(s)}`}>
                     <span className="relative block">
                       <BookCover book={b} className="w-full aspect-[2/3] rounded-[3px_8px_8px_3px]" />
                       {mark(s) && <span className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/55 text-white flex items-center justify-center">{mark(s, "w-3.5 h-3.5")}</span>}
@@ -272,7 +345,7 @@ export default function Shelf({ books, onOpen, onAdded, onUpdate, onDelete }: Sh
           <ul className="mt-3 card overflow-hidden">
             {filtered.map((b, i) => (
               <li key={b.id} className={`flex items-center gap-3 pl-3 pr-1 py-2.5 ${i ? "border-t border-[var(--line)]" : ""}`}>
-                <button onClick={() => onOpen(b)} className="flex-1 min-w-0 flex items-center gap-3 text-left">
+                <button {...(({ guard, style, ...h }) => h)(press(b))} style={press(b).style} onClick={press(b).guard(() => onOpen(b))} className="flex-1 min-w-0 flex items-center gap-3 text-left select-none">
                   <BookCover book={b} className="w-10 h-14 rounded-[2px_5px_5px_2px] shrink-0" />
                   <span className="min-w-0">
                     <span className="block text-[15px] font-extrabold leading-snug line-clamp-1">{b.title}</span>
@@ -314,19 +387,36 @@ export default function Shelf({ books, onOpen, onAdded, onUpdate, onDelete }: Sh
             {storage.percentUsed >= 85 && <p className="text-xs font-bold text-[var(--gold)] mt-2">Storage is nearly full — remove offline chapters you've finished.</p>}
           </section>
         )}
+        <section aria-label="Backup" className="card !rounded-[20px] mt-4 p-4.5">
+          <div className="flex items-start gap-3">
+            <span className="w-11 h-11 rounded-2xl bg-[var(--teal-bg)] text-[var(--teal-ink)] flex items-center justify-center shrink-0"><Archive className="w-5 h-5" /></span>
+            <div className="min-w-0">
+              <h2 className="serif text-lg font-semibold leading-tight">Your library in one file</h2>
+              <p className="text-[13px] muted leading-snug mt-1">Every book, highlight, note, bookmark and saved word. Keep it safe, or move to a new phone.</p>
+            </div>
+          </div>
+          {backup.busy && <div className="h-1.5 rounded-full bg-[var(--line)] mt-3.5"><div className="h-full rounded-full bg-[#6D4AFF] transition-all" style={{ width: `${backup.pct}%` }} /></div>}
+          <div className="grid grid-cols-2 gap-2 mt-3.5">
+            <button className="btn-primary !min-h-11 text-sm" disabled={backup.busy} onClick={saveBackup}>{backup.busy ? `${backup.pct}%` : "Save backup"}</button>
+            <button className="btn-quiet !min-h-11 text-sm" disabled={backup.busy} onClick={() => restoreRef.current?.click()}><RotateCw className="w-4 h-4" /> Restore</button>
+          </div>
+          {backup.note && <p role="status" className="text-xs font-bold mt-2.5 text-[var(--teal-ink)]">{backup.note}</p>}
+          <input ref={restoreRef} type="file" accept={IS_IOS ? undefined : ".zip,application/zip"} className="hidden" onChange={(e) => restore(e.target.files?.[0])} />
+        </section>
+
         <p className="text-[11px] text-center text-[var(--ink3)] mt-6 leading-relaxed">
           Audiobooks are public-domain recordings by <a href="https://librivox.org" target="_blank" rel="noopener noreferrer" className="underline">LibriVox</a> volunteers.<br />
           <a href="privacy.html" className="underline">Privacy policy</a> · No accounts, no ads, no tracking
         </p>
       </div>
 
-      {details && <BookDetailsSheet book={details} onClose={() => setDetails(null)} onOpen={() => { setDetails(null); onOpen(details); }} onSave={(b) => { onUpdate(b); setDetails(null); }} onDelete={() => { onDelete(details.id); setDetails(null); }} />}
+      {details && <BookDetailsSheet book={details} prompt={namePrompt} onClose={() => setDetails(null)} onOpen={() => { setDetails(null); onOpen(details); }} onSave={(b) => { onUpdate(b); setDetails(null); }} onDelete={() => { onDelete(details.id); setDetails(null); }} />}
     </div>
   );
 }
 
 /** Rename a book (title and author) or remove it. Used by the shelf and both readers. */
-export function BookDetailsSheet({ book, onClose, onSave, onDelete, onOpen }: { book: Book; onClose: () => void; onSave: (b: Book) => void; onDelete?: () => void; onOpen?: () => void }) {
+export function BookDetailsSheet({ book, onClose, onSave, onDelete, onOpen, prompt }: { book: Book; onClose: () => void; onSave: (b: Book) => void; onDelete?: () => void; onOpen?: () => void; prompt?: boolean }) {
   const [title, setTitle] = useState(book.title);
   const [author, setAuthor] = useState(book.author === "Unknown Author" ? "" : book.author);
   const save = (e?: React.FormEvent) => {
@@ -336,7 +426,8 @@ export function BookDetailsSheet({ book, onClose, onSave, onDelete, onOpen }: { 
     onSave({ ...book, title: t, author: author.trim() || "Unknown Author" });
   };
   return (
-    <Sheet title="Book details" onClose={onClose}>
+    <Sheet title={prompt ? "Name this book" : "Book details"} onClose={onClose}>
+      {prompt && <p className="text-sm muted -mt-1 mb-3">The file didn't say what this book is called. Give it a name you'll recognise on your shelf.</p>}
       <div className="flex gap-3.5 items-center">
         <BookCover book={{ ...book, title: title || book.title, author: author || book.author }} className="w-16 h-24 rounded-[3px_8px_8px_3px] shrink-0" />
         <div className="min-w-0 text-sm muted">
@@ -347,7 +438,7 @@ export function BookDetailsSheet({ book, onClose, onSave, onDelete, onOpen }: { 
       <form onSubmit={save} className="mt-4 flex flex-col gap-3">
         <label className="flex flex-col gap-1.5">
           <span className="text-[13px] font-extrabold"><Pencil className="inline w-3.5 h-3.5 mr-1" />Title</span>
-          <input id="book-title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={160}
+          <input id="book-title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={160} autoFocus={prompt} onFocus={(e) => prompt && e.target.select()}
             className="h-12 px-4 rounded-2xl bg-[var(--surface)] border-2 border-[var(--line)] focus:border-[#6D4AFF] outline-none text-base font-bold" />
         </label>
         <label className="flex flex-col gap-1.5">

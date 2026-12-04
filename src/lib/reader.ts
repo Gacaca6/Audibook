@@ -68,6 +68,7 @@ export interface BookNotes {
   cfi?: string;
   fraction?: number;
   cfiLabel?: string; // chapter name at the saved position
+  lastReadAt?: number; // ms timestamp, for the "Previously…" recap
   cfiHighlights?: CfiHighlight[];
   cfiBookmarks?: CfiBookmark[];
 }
@@ -80,11 +81,13 @@ export interface ReaderSettings {
   justify: boolean;
   flow: "paginated" | "scrolled";
   margin: number; // side margin in %, full book viewer
+  ruler: boolean; // focus ruler: a clear reading band, the rest dimmed
+  bionic: boolean; // bold word-starts to guide the eye
 }
 
 const SETTINGS_KEY = "aubi_reader_settings";
 const notesKey = (bookId: string) => `aubi_notes_${bookId}`;
-const DEFAULT_SETTINGS: ReaderSettings = { size: 19, spacing: 1.6, font: "original", tint: "auto", justify: false, flow: "paginated", margin: 6 };
+const DEFAULT_SETTINGS: ReaderSettings = { size: 19, spacing: 1.6, font: "serif", tint: "auto", justify: true, flow: "paginated", margin: 6, ruler: false, bionic: false };
 
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());

@@ -1,5 +1,6 @@
 import { ChevronRight, Headphones, HelpCircle, Library, Star, Sparkles, Check } from "lucide-react";
 import AudiMascot from "../AudiMascot";
+import { getSavedWords, dueWords } from "../../lib/dictionary";
 import { Flame } from "./ui";
 import { Book, UserProfile } from "../../types";
 import {
@@ -7,7 +8,7 @@ import {
   dayKey, addDays, weekStart, levelFor, formatMinutes, Theme,
 } from "../../lib/habit";
 
-export type HabitScreen = "promise" | "routines" | "swap" | "quotes";
+export type HabitScreen = "promise" | "routines" | "swap" | "quotes" | "words";
 const PLATE_ICONS: Record<string, typeof Star> = { "first-listen": Headphones, "quiz-master": HelpCircle, "shelf-builder": Library, "perfect-score": Star, "xp-scholar": Sparkles };
 const LAMPS = ["#FFB547", "#FF8F6B", "#7FE0C8", "#C9B8FF"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -53,6 +54,7 @@ export default function Journey({ profile, books, onOpen }: { profile: UserProfi
     ["routines", "Listen while…", `${Object.values(h.routines).filter(Boolean).length} routines on`],
     ["swap", "Swap the scroll", "Open Audibook instead of a scrolling app"],
     ["quotes", "Saved lines", `${h.quotes.length} saved · one comes back each day`],
+    ["words", "My words", (() => { const n = getSavedWords().length, d = dueWords().length; return n ? `${n} saved · ${d ? `${d} to review today` : "all reviewed"}` : "Flashcards from words you look up"; })()],
   ];
 
   return (

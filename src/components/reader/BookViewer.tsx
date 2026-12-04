@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft, ChevronRight, List, Search, Bookmark, BookmarkCheck, StickyNote, Copy, Share, Quote, Trash2, Download,
-  BookA, Loader2, AlignLeft, HelpCircle, Star,
+  BookA, Loader2, AlignLeft, HelpCircle, Star, Users, Languages,
 } from "lucide-react";
+import {
+  FocusRuler, applyBionic, bionicCSS, RecapSheet, Recap, passageNear, timeAgo, WhoSheet, MentionGroup, isName, TranslateSheet,
+} from "./readerExtras";
 import { Book, Chapter } from "../../types";
 import { Sheet, Switch } from "../habit/ui";
 import { READER_FONTS } from "./Reader";
@@ -29,7 +32,7 @@ const FIXED = ["pdf", "cbz"];
 type FoliateView = HTMLElement & {
   book: { toc?: TocItem[]; dir?: string; metadata?: unknown };
   renderer: HTMLElement & { setStyles?: (css: string) => void; next: () => Promise<void> };
-  lastLocation: { cfi: string; fraction: number; tocItem?: { label?: string; href?: string } } | null;
+  lastLocation: { cfi: string; fraction: number; range?: Range; tocItem?: { label?: string; href?: string } } | null;
   open: (f: File) => Promise<void>;
   init: (o: { lastLocation?: string; showTextStart?: boolean }) => Promise<void>;
   close: () => void;
@@ -86,6 +89,7 @@ pre { white-space: pre-wrap !important; }
 img, svg { max-width: 100%; height: auto; }
 aside[epub|type~="footnote"], aside[epub|type~="endnote"], aside[epub|type~="note"], aside[epub|type~="rearnote"] { display: none; }
 ::selection { background: rgba(255, 196, 0, 0.45); }
+${bionicCSS(o.fg)}
 ${o.dark ? `body *:not(a):not(img):not(svg):not(video) { color: inherit !important; background-color: transparent !important; border-color: #3a3a40 !important; }
 a:any-link { color: #A9BFFF !important; } img { filter: brightness(0.88); }` : `a:any-link { color: #4A35C9; }`}
 `;
@@ -127,7 +131,7 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
   const [chrome, setChrome] = useState(true);
   const [loc, setLoc] = useState({ fraction: notes.fraction || 0, label: "", minutes: 0, cfi: notes.cfi || "" });
   const [sel, setSel] = useState<Selected | null>(null);
-  const [sheet, setSheet] = useState<null | "type" | "contents" | "search" | "note" | "define" | "details">(null);
+  const [sheet, setSheet] = useState<null | "type" | "contents" | "search" | "note" | "define" | "details" | "who" | "translate">(null);
   const [tab, setTab] = useState<"toc" | "notes" | "marks">("toc");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Array<{ label: string; hits: SearchHit[] }>>([]);
@@ -136,6 +140,13 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
   const [def, setDef] = useState<{ term: string; result: Definition | null; error?: string; loading: boolean } | null>(null);
   const [flash, setFlash] = useState("");
   const [fractions, setFractions] = useState<number[]>([]);
+  const [recap, setRecap] = useState<Recap | null>(null);
+  const [who, setWho] = useState<{ name: string; groups: MentionGroup[]; loading: number | null } | null>(null);
+  const [translating, setTranslating] = useState<string | null>(null);
+  const stRef = useRef(st);
+  stRef.current = st;
+  // What the book looked like before this visit, for the "Previously…" recap
+  const firstOpen = useRef({ lastReadAt: notes.lastReadAt, fraction: notes.fraction || 0, label: notes.cfiLabel, highlights: notes.cfiHighlights || [] });
   const fixed = FIXED.includes(book.format || "");
   const appDark = habit.theme === "black";
   const colors = pageColors(st.tint, appDark);
@@ -174,11 +185,12 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
           const d = (e as CustomEvent).detail;
           const next = { fraction: d.fraction ?? 0, label: d.tocItem?.label?.trim() || "", minutes: Math.round(d.time?.section ?? 0), cfi: d.cfi };
           setLoc(next);
-          updateNotes(book.id, (n) => ({ cfi: d.cfi, fraction: next.fraction, cfiLabel: next.label, finished: n.finished || next.fraction >= 0.995 }));
+          updateNotes(book.id, (n) => ({ cfi: d.cfi, fraction: next.fraction, cfiLabel: next.label, lastReadAt: Date.now(), finished: n.finished || next.fraction >= 0.995 }));
           markActive();
         });
         view.addEventListener("load", (e: Event) => {
           const { doc, index } = (e as CustomEvent).detail as { doc: Document; index: number };
+          if (!fixed) applyBionic(doc, stRef.current.bionic);
           let t: number | undefined;
           doc.addEventListener("selectionchange", () => {
             window.clearTimeout(t);
@@ -229,6 +241,17 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
         if (cancelled) return;
         setFractions(view.getSectionFractions?.() || []);
         setState("ready");
+        // Back after two days or more: offer a short "Previously…" recap
+        const before = firstOpen.current;
+        if (before.lastReadAt && Date.now() - before.lastReadAt > 2 * 86400000 && before.fraction > 0.01) {
+          setRecap({
+            ago: timeAgo(before.lastReadAt),
+            percent: Math.round(before.fraction * 100),
+            label: before.label,
+            ...(({ text, kind }) => ({ passage: text, passageKind: kind }))(passageNear(view.lastLocation?.range)),
+            highlights: [...before.highlights].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, 3),
+          });
+        }
         noteListen(book.id, 0);
       } catch (err) {
         if (!cancelled) {
@@ -271,6 +294,10 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
     r.setAttribute("max-column-count", window.innerWidth >= 1000 ? "2" : "1");
     r.setStyles?.(bookCSS({ ...st, fg: colors.fg, dark: colors.dark }));
   }
+  useEffect(() => {
+    const view = viewRef.current as unknown as { renderer?: { getContents?: () => Array<{ doc: Document }> } } | null;
+    if (!fixed) view?.renderer?.getContents?.().forEach(({ doc }) => applyBionic(doc, st.bionic));
+  }, [st.bionic, state, fixed]);
   useEffect(() => {
     if (viewRef.current) applyLayout(viewRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -349,6 +376,56 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
     }
   };
 
+  const whoIs = async () => {
+    const view = viewRef.current;
+    if (!sel || !view) return;
+    const name = sel.text.trim();
+    clearSelection();
+    setSheet("who");
+    setWho({ name, groups: [], loading: 0 });
+    const CFI = await import(/* @vite-ignore */ new URL("foliate/epubcfi.js", document.baseURI).href);
+    const here = view.lastLocation?.cfi;
+    const groups: MentionGroup[] = [];
+    // Label each section by the chapters it really holds ("CHAPTER I. – CHAPTER VIII.")
+    const nav = view as unknown as { resolveNavigation: (t: string) => { index: number } | undefined };
+    const bySection = new Map<number, string[]>();
+    for (const t of flattenToc(view.book.toc)) {
+      try {
+        const idx = nav.resolveNavigation(t.href)?.index;
+        if (idx != null) bySection.set(idx, [...(bySection.get(idx) || []), t.label.trim()]);
+      } catch {
+        // unresolvable entry
+      }
+    }
+    const sectionLabel = (cfi: string, fallback: string) => {
+      try {
+        const labels = bySection.get(nav.resolveNavigation(cfi)?.index ?? -1) || [];
+        return labels.length > 1 ? `${labels[0]} – ${labels[labels.length - 1]}` : labels[0] || fallback;
+      } catch {
+        return fallback;
+      }
+    };
+    let count = 0;
+    for await (const ev of view.search({ query: name, matchCase: true, matchWholeWords: true } as { query: string })) {
+      if (ev === "done") break;
+      if (ev.progress != null) setWho((w) => (w ? { ...w, loading: ev.progress! } : w));
+      if (ev.subitems?.length) {
+        groups.push({
+          label: sectionLabel(ev.subitems[0].cfi, ev.label?.trim() || ""),
+          mentions: ev.subitems.map((h) => ({ cfi: h.cfi, pre: h.excerpt.pre, match: h.excerpt.match, post: h.excerpt.post, ahead: !!here && CFI.compare(h.cfi, here) > 0 })),
+        });
+        count += ev.subitems.length;
+        if (count > 3000) break;
+      }
+    }
+    view.clearSearch();
+    setWho({ name, groups, loading: null });
+  };
+  const bookLanguage = (() => {
+    const lang = (viewRef.current?.book.metadata as { language?: unknown } | undefined)?.language;
+    return (Array.isArray(lang) ? lang[0] : typeof lang === "string" ? lang : "en") || "en";
+  })();
+
   // ---- bookmarks, search, export ----
   const marks = notes.cfiBookmarks || [];
   const markHere = marks.find((b) => Math.abs(b.fraction - loc.fraction) < 0.004);
@@ -410,10 +487,10 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
         <button onClick={onBack} className="flex items-center gap-1 h-11 pr-2 font-bold text-[15px] shrink-0">
           <ChevronLeft className="w-5 h-5" /> Shelf
         </button>
-        <div className="min-w-0 text-center">
+        <button onClick={() => setSheet("details")} className="min-w-0 text-center" aria-label={`${book.title} — edit title and author`}>
           <p className="serif italic font-semibold text-[15px] truncate">{book.title}</p>
           <p className="text-[11px] font-extrabold tracking-wider uppercase opacity-60 truncate">{loc.label || book.author}</p>
-        </div>
+        </button>
         <button aria-label="Text and page settings" onClick={() => setSheet("type")} className="w-11 h-11 rounded-2xl serif font-bold text-[17px] shrink-0" style={{ background: colors.dark ? "#26262A" : "#F3EDE2" }}>Aa</button>
       </header>
 
@@ -422,6 +499,7 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
       </div>
 
       <div ref={hostRef} className="relative flex-1 min-h-0">
+        {st.ruler && state === "ready" && <FocusRuler lineHeight={st.size * st.spacing} dim={colors.dark ? "rgba(0,0,0,0.55)" : "rgba(31,26,21,0.22)"} />}
         {state !== "ready" && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8 text-center" style={{ color: colors.fg }}>
             {state === "loading" ? <><Loader2 className="w-7 h-7 animate-spin opacity-60" /><p className="text-sm font-bold opacity-70">Opening {book.title}…</p></> : (
@@ -441,6 +519,8 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
           <span className="w-px h-7 bg-[var(--line)] mx-1 shrink-0" />
           <button aria-label="Note" onClick={openNote} className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center"><StickyNote className="w-5 h-5" /></button>
           <button aria-label="Look up" onClick={lookUp} className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center"><BookA className="w-5 h-5" /></button>
+          {isName(sel.text) && <button aria-label="Who's this?" onClick={whoIs} className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center"><Users className="w-5 h-5" /></button>}
+          <button aria-label="Translate" onClick={() => { setTranslating(sel.text); setSheet("translate"); }} className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center"><Languages className="w-5 h-5" /></button>
           <button aria-label="Save to Saved lines" onClick={keepLine} className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center"><Quote className="w-5 h-5" /></button>
           <button aria-label="Copy" onClick={copy} className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center"><Copy className="w-5 h-5" /></button>
           {"share" in navigator && <button aria-label="Share" onClick={share} className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center"><Share className="w-5 h-5" /></button>}
@@ -514,6 +594,19 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
               </div>
             </>
           )}
+          <p className="eyebrow mt-5">Reading comfort</p>
+          <div className="mt-1 divide-y divide-[var(--line)]">
+            <div className="flex items-center justify-between gap-3 py-3">
+              <span className="min-w-0"><span className="block text-[15px] font-extrabold">Focus ruler</span><span className="block text-xs muted">A clear band to read through; drag it down the page.</span></span>
+              <Switch on={st.ruler} onChange={(v) => setReaderSettings({ ruler: v })} label="Focus ruler" />
+            </div>
+            {!fixed && (
+              <div className="flex items-center justify-between gap-3 py-3">
+                <span className="min-w-0"><span className="block text-[15px] font-extrabold">Bold word-starts</span><span className="block text-xs muted">Guides the eye along each line. Some readers find it faster.</span></span>
+                <Switch on={st.bionic} onChange={(v) => setReaderSettings({ bionic: v })} label="Bold word-starts" />
+              </div>
+            )}
+          </div>
           <p className="eyebrow mt-4">Page</p>
           <div className="grid grid-cols-4 gap-2 mt-2">
             {(["auto", "paper", "sepia", "night"] as const).map((t) => {
@@ -617,6 +710,10 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
           </div>
         </Sheet>
       )}
+
+      {recap && state === "ready" && <RecapSheet title={book.title} recap={recap} onClose={() => setRecap(null)} onGoTo={(cfi) => { setRecap(null); void viewRef.current?.goTo(cfi); }} />}
+      {sheet === "who" && who && <WhoSheet name={who.name} groups={who.groups} loading={who.loading} onClose={() => { setSheet(null); setWho(null); }} onGoTo={(cfi) => goTo(cfi)} />}
+      {sheet === "translate" && translating && <TranslateSheet text={translating} from={bookLanguage} onClose={() => { setSheet(null); clearSelection(); }} />}
 
       {sheet === "details" && (
         <BookDetailsSheet book={book} onClose={() => setSheet(null)} onSave={(b) => { onUpdateBook(b); setSheet(null); }} onDelete={onDelete} />
