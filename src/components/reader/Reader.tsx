@@ -6,6 +6,8 @@ import { Book, Chapter } from "../../types";
 import { Sheet, Switch } from "../habit/ui";
 import { BookDetailsSheet } from "../Shelf";
 import { FocusRuler } from "./readerExtras";
+import { useNarrator, ListenBar, VoiceSheet, TextSource } from "./Listen";
+import { Headphones } from "lucide-react";
 
 /** "Reading" → <b>Rea</b>ding: bold word-starts to guide the eye. */
 function bionic(text: string) {
@@ -59,11 +61,13 @@ interface ReaderProps {
   onUpdateBook?: (book: Book) => void;
   /** Read-along mode: follow the human narration instead of free reading. */
   along?: AlongProps;
+  /** Open the voice sheet straight away (arrived here from "Listen" on a PDF's pages). */
+  autoVoice?: boolean;
 }
 
 const fileKind = (b: Book) => (b.fileName.split(".").pop() || "").toUpperCase();
 
-export default function Reader({ book, chapterIndex, onChapter, onBack, backLabel, onOpenQuiz, onDelete, onUpdateBook, along }: ReaderProps) {
+export default function Reader({ book, chapterIndex, onChapter, onBack, backLabel, onOpenQuiz, onDelete, onUpdateBook, along, autoVoice }: ReaderProps) {
   const notes = useNotes(book.id);
   const st = useReaderSettings();
   const chapter = book.chapters[chapterIndex];
@@ -71,7 +75,23 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
   const scrollRef = useRef<HTMLDivElement>(null);
   const refs = useRef<Array<HTMLSpanElement | null>>([]);
   const [selected, setSelected] = useState<number | null>(null);
-  const [sheet, setSheet] = useState<null | "type" | "contents" | "search" | "note" | "details">(null);
+  const [sheet, setSheet] = useState<null | "type" | "contents" | "search" | "note" | "details" | "voice">(autoVoice && !along ? "voice" : null);
+  // Audi reading this book aloud: which sentence is being spoken
+  const [speaking, setSpeaking] = useState<number | null>(null);
+  const chapterRef = useRef(chapterIndex);
+  chapterRef.current = chapterIndex;
+  const narrator = useNarrator(
+    () =>
+      new TextSource(
+        (ch) => (ch < book.chapters.length ? shapeChapter(book.chapters[ch].text || "").flat : null),
+        { chapter: chapterIndex, sentence: current },
+        (ch, i) => {
+          if (ch !== chapterRef.current) onChapter(ch);
+          setSpeaking(i);
+        }
+      ),
+    book.title
+  );
   const [tab, setTab] = useState<"chapters" | "notes" | "marks">("chapters");
   const [current, setCurrent] = useState(notes.position.chapter === chapterIndex ? notes.position.sentence : 0);
   const [query, setQuery] = useState("");
@@ -118,6 +138,12 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapterIndex, book.id]);
+
+  // Keep the sentence Audi is reading in view
+  useEffect(() => {
+    if (speaking === null) return;
+    requestAnimationFrame(() => refs.current[speaking]?.scrollIntoView({ block: "center", behavior: "smooth" }));
+  }, [speaking, chapterIndex]);
 
   // Follow the narrator unless the reader just scrolled on their own
   useEffect(() => {
@@ -280,7 +306,15 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
             Chapter {chapterIndex + 1} · {along ? "read along" : `your ${fileKind(book) || "book"}`}
           </p>
         </div>
-        <button aria-label="Text size and page" onClick={() => setSheet("type")} className="w-11 h-11 rounded-2xl bg-[var(--surface)] serif font-bold text-[17px] shrink-0">Aa</button>
+        <div className="flex gap-1.5 shrink-0">
+          {!along && (
+            <button aria-label="Listen with Audi's voice" aria-pressed={narrator.active} onClick={() => setSheet("voice")}
+              className={`w-11 h-11 rounded-2xl flex items-center justify-center ${narrator.active ? "bg-[#6D4AFF] text-white" : "bg-[var(--surface)]"}`}>
+              <Headphones className="w-5 h-5" />
+            </button>
+          )}
+          <button aria-label="Text size and page" onClick={() => setSheet("type")} className="w-11 h-11 rounded-2xl bg-[var(--surface)] serif font-bold text-[17px]">Aa</button>
+        </div>
       </header>
 
       <div className="shrink-0 mx-5 mt-3.5 h-[3px] rounded-full bg-[var(--line)]" role="progressbar" aria-valuenow={Math.round(progress)} aria-label="Progress">
@@ -307,7 +341,7 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
                 {p.sentences.map((s, k) => {
                   const i = p.start + k;
                   const h = hlBySentence.get(i);
-                  const now = along ? i === alongIndex : i === selected;
+                  const now = along ? i === alongIndex : speaking !== null ? i === speaking : i === selected;
                   const past = along && i < alongIndex;
                   return (
                     <span key={i}>
@@ -364,6 +398,8 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
           {sel && <button aria-label="Remove highlight" onClick={removeHighlight} className="w-10 h-10 rounded-xl flex items-center justify-center text-[var(--ink3)]"><Trash2 className="w-5 h-5" /></button>}
         </div>
       )}
+
+      {!along && <ListenBar n={narrator} onSettings={() => setSheet("voice")} />}
 
       {/* Bottom bar */}
       <div className="shrink-0 px-4 pt-3.5 pb-safe-bar">
@@ -524,6 +560,7 @@ export default function Reader({ book, chapterIndex, onChapter, onBack, backLabe
         </Sheet>
       )}
 
+      {sheet === "voice" && <VoiceSheet n={narrator} onClose={() => setSheet(null)} />}
       {sheet === "details" && onUpdateBook && (
         <BookDetailsSheet book={book} onClose={() => setSheet(null)} onSave={(b) => { onUpdateBook(b); setSheet(null); }} />
       )}

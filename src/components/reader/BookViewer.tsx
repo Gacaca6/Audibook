@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft, ChevronRight, List, Search, Bookmark, BookmarkCheck, StickyNote, Copy, Share, Quote, Trash2, Download,
-  BookA, Loader2, AlignLeft, HelpCircle, Star, Users, Languages,
+  BookA, Loader2, AlignLeft, HelpCircle, Star, Users, Languages, Headphones,
 } from "lucide-react";
+import { useNarrator, ListenBar, VoiceSheet, narrationCSS, FoliateSource } from "./Listen";
 import {
   FocusRuler, applyBionic, bionicCSS, RecapSheet, Recap, passageNear, timeAgo, WhoSheet, MentionGroup, isName, TranslateSheet,
 } from "./readerExtras";
@@ -90,6 +91,7 @@ img, svg { max-width: 100%; height: auto; }
 aside[epub|type~="footnote"], aside[epub|type~="endnote"], aside[epub|type~="note"], aside[epub|type~="rearnote"] { display: none; }
 ::selection { background: rgba(255, 196, 0, 0.45); }
 ${bionicCSS(o.fg)}
+${narrationCSS}
 ${o.dark ? `body *:not(a):not(img):not(svg):not(video) { color: inherit !important; background-color: transparent !important; border-color: #3a3a40 !important; }
 a:any-link { color: #A9BFFF !important; } img { filter: brightness(0.88); }` : `a:any-link { color: #4A35C9; }`}
 `;
@@ -115,9 +117,11 @@ interface Props {
   /** PDFs with text can switch to the plain-text reader. */
   onReflow?: () => void;
   onUpdateBook: (book: Book) => void;
+  /** PDFs are read aloud from their text: switch to it and open the voice. */
+  onListenText?: () => void;
 }
 
-export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflow, onUpdateBook }: Props) {
+export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflow, onUpdateBook, onListenText }: Props) {
   const notes = useNotes(book.id);
   const st = useReaderSettings();
   const habit = useHabit();
@@ -131,7 +135,7 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
   const [chrome, setChrome] = useState(true);
   const [loc, setLoc] = useState({ fraction: notes.fraction || 0, label: "", minutes: 0, cfi: notes.cfi || "" });
   const [sel, setSel] = useState<Selected | null>(null);
-  const [sheet, setSheet] = useState<null | "type" | "contents" | "search" | "note" | "define" | "details" | "who" | "translate">(null);
+  const [sheet, setSheet] = useState<null | "type" | "contents" | "search" | "note" | "define" | "details" | "who" | "translate" | "voice">(null);
   const [tab, setTab] = useState<"toc" | "notes" | "marks">("toc");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Array<{ label: string; hits: SearchHit[] }>>([]);
@@ -143,6 +147,7 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
   const [recap, setRecap] = useState<Recap | null>(null);
   const [who, setWho] = useState<{ name: string; groups: MentionGroup[]; loading: number | null } | null>(null);
   const [translating, setTranslating] = useState<string | null>(null);
+  const narrator = useNarrator(() => (viewRef.current ? new FoliateSource(viewRef.current as never) : null), book.title);
   const stRef = useRef(st);
   stRef.current = st;
   // What the book looked like before this visit, for the "Previously…" recap
@@ -491,7 +496,15 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
           <p className="serif italic font-semibold text-[15px] truncate">{book.title}</p>
           <p className="text-[11px] font-extrabold tracking-wider uppercase opacity-60 truncate">{loc.label || book.author}</p>
         </button>
-        <button aria-label="Text and page settings" onClick={() => setSheet("type")} className="w-11 h-11 rounded-2xl serif font-bold text-[17px] shrink-0" style={{ background: colors.dark ? "#26262A" : "#F3EDE2" }}>Aa</button>
+        <div className="flex gap-1.5 shrink-0">
+          {(!fixed || onListenText) && (
+            <button aria-label="Listen with Audi's voice" aria-pressed={narrator.active} onClick={() => (fixed ? onListenText?.() : setSheet("voice"))} className="w-11 h-11 rounded-2xl flex items-center justify-center"
+              style={{ background: narrator.active ? "#6D4AFF" : colors.dark ? "#26262A" : "#F3EDE2", color: narrator.active ? "#fff" : undefined }}>
+              <Headphones className="w-5 h-5" />
+            </button>
+          )}
+          <button aria-label="Text and page settings" onClick={() => setSheet("type")} className="w-11 h-11 rounded-2xl serif font-bold text-[17px]" style={{ background: colors.dark ? "#26262A" : "#F3EDE2" }}>Aa</button>
+        </div>
       </header>
 
       <div className={`shrink-0 mx-5 h-[3px] rounded-full transition-opacity ${chrome ? "" : "opacity-0"}`} style={{ background: colors.dark ? "#2A2A2E" : "#E8DFD0" }}>
@@ -528,6 +541,7 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
         </div>
       )}
       {flash && <p role="status" className="shrink-0 text-center text-xs font-bold text-[var(--teal-ink)] pb-1">{flash}</p>}
+      <ListenBar n={narrator} onSettings={() => setSheet("voice")} />
 
       <div className={`shrink-0 px-4 pt-2 pb-safe-bar transition-opacity ${chrome ? "" : "opacity-0 pointer-events-none"}`} style={{ color: colors.fg }}>
         <input type="range" min={0} max={1} step={0.001} value={loc.fraction} aria-label="Position in book" list="section-ticks"
@@ -715,6 +729,7 @@ export default function BookViewer({ book, onBack, onOpenQuiz, onDelete, onReflo
       {sheet === "who" && who && <WhoSheet name={who.name} groups={who.groups} loading={who.loading} onClose={() => { setSheet(null); setWho(null); }} onGoTo={(cfi) => goTo(cfi)} />}
       {sheet === "translate" && translating && <TranslateSheet text={translating} from={bookLanguage} onClose={() => { setSheet(null); clearSelection(); }} />}
 
+      {sheet === "voice" && <VoiceSheet n={narrator} onClose={() => setSheet(null)} />}
       {sheet === "details" && (
         <BookDetailsSheet book={book} onClose={() => setSheet(null)} onSave={(b) => { onUpdateBook(b); setSheet(null); }} onDelete={onDelete} />
       )}

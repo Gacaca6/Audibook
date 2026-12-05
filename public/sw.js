@@ -264,6 +264,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Large engine files (Audi's voice, pdf.js) never change at a given path:
+  // serve them from cache without re-downloading tens of MB in the background.
+  if (url.pathname.includes('/kokoro/') || url.pathname.includes('/foliate/vendor/pdfjs/')) {
+    event.respondWith(
+      caches.match(event.request).then(
+        (cached) =>
+          cached ||
+          fetch(event.request).then((response) => {
+            if (response && response.status === 200 && response.type === 'basic') {
+              const copy = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+            }
+            return response;
+          })
+      )
+    );
+    return;
+  }
+
   // Same-origin assets: stale-while-revalidate.
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {

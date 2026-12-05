@@ -1,0 +1,10 @@
+piper-phonemize (WASM build from the sherpa-onnx v2.0.3 web bundle)
+  https://github.com/rhasspy/piper-phonemize  — MIT licence
+  Built with espeak-ng and its pronunciation data:
+  https://github.com/espeak-ng/espeak-ng       — GPL-3.0-or-later
+  Source for the exact build: https://github.com/k2-fsa/sherpa-onnx (wasm/tts, v2.0.3)
+  and https://github.com/csukuangfj/piper-phonemize (releases/wasm).
+
+Audibook runs this module unmodified in its own worker (phonemize-worker.js) to
+turn text into phonemes for the Kokoro voice. You may obtain the corresponding
+source code from the links above.

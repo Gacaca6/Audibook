@@ -111,7 +111,7 @@
       </p>
 
       <h2>Network connections</h2>
-      <p>Audibook connects to the internet for exactly five purposes:</p>
+      <p>Audibook connects to the internet for exactly six purposes:</p>
       <ul>
         <li>
           <strong>archive.org</strong> — to search the free LibriVox audiobook collection, and to
@@ -137,6 +137,12 @@
           <strong>api.mymemory.translated.net</strong> — only when you tap "Translate" on a sentence
           and your browser can't translate it on the device itself. The request contains just that
           sentence and the language pair; the result is kept on your device.
+        </li>
+        <li>
+          <strong>huggingface.co</strong> — only if you choose to download Audi's voice. This
+          one-time download (about 200 MB) fetches the Kokoro voice model and voice files. Nothing
+          about you or your books is sent. Afterwards the voice runs entirely on your device: the
+          text it reads never leaves your phone.
         </li>
       </ul>
       <p>

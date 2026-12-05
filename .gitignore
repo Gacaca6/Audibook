@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# local Kokoro speed test files (large; never commit)
+public/__kokoro_test__/

@@ -86,6 +86,7 @@ export default function App() {
   const [playerView, setPlayerView] = useState<PlayerView>("player");
   // A PDF the reader switched to plain-text reflow (instead of original pages)
   const [reflowBookId, setReflowBookId] = useState<string | null>(null);
+  const [listenOnReflow, setListenOnReflow] = useState(false);
   const [activeQuizChapter, setActiveQuizChapter] = useState<Chapter | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   // Name of a book arriving from the OS (share sheet / "Open with"), if any
@@ -629,6 +630,7 @@ export default function App() {
                       onDelete={() => handleDeleteBook(selectedBook.id)}
                       onReflow={selectedBook.chapters.some((c) => c.text.length > 200) ? () => setReflowBookId(selectedBook.id) : undefined}
                       onUpdateBook={handleUpdateBook}
+                      onListenText={selectedBook.chapters.some((c) => c.text.length > 200) ? () => { setListenOnReflow(true); setReflowBookId(selectedBook.id); } : undefined}
                     />
                   ) : (
                     /* 3. Plain text (TXT, older imports, PDF reflow) */
@@ -640,7 +642,8 @@ export default function App() {
                         updateNotes(selectedBook.id, () => ({ position: { chapter: i, sentence: 0 } }));
                         setPlayerStartChapter(i);
                       }}
-                      onBack={() => (reflowBookId === selectedBook.id ? setReflowBookId(null) : closeBook())}
+                      onBack={() => { setListenOnReflow(false); if (reflowBookId === selectedBook.id) setReflowBookId(null); else closeBook(); }}
+                      autoVoice={listenOnReflow && reflowBookId === selectedBook.id}
                       backLabel={reflowBookId === selectedBook.id ? "Pages" : "Shelf"}
                       onOpenQuiz={(ch) => setActiveQuizChapter(ch)}
                       onDelete={() => handleDeleteBook(selectedBook.id)}
